@@ -1,0 +1,39 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "lib": ["ES2022"],
+    "outDir": "./dist",
+    "rootDir": "..",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "declaration": true,
+    "sourceMap": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "baseUrl": ".",
+    "paths": {
+      "@backend/*": ["src/*"],
+      "@google-maps/*": ["../google_maps/*"],
+      "@payments/*": ["../payment_integration/*"],
+      "@notifications/*": ["../notification_service/*"]
+    }
+  },
+  "include": [
+    "src/**/*.ts",
+    "../google_maps/**/*.ts",
+    "../payment_integration/**/*.ts",
+    "../notification_service/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "tests"
+  ]
+}

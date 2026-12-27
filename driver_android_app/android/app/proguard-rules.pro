@@ -1,0 +1,3 @@
+-keepattributes *Annotation*
+-dontwarn com.google.firebase.**
+-keep class com.google.firebase.** { *; }

@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: smart-return-ride-backend
+    env: node
+    region: singapore
+    plan: starter
+    buildCommand: cd backend && npm install && npm run build
+    startCommand: cd backend && npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: smart-return-ride-db
+          property: connectionString
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: SMS_OTP_WEBHOOK_URL
+        sync: false
+      - key: SMS_OTP_API_KEY
+        sync: false
+
+databases:
+  - name: smart-return-ride-db
+    databaseName: smart_return_ride
+    user: srr_admin
+    region: singapore
+    plan: starter

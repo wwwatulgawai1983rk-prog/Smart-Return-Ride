@@ -1,0 +1,20 @@
+# Calculator Application
+
+A simple Python command-line calculator that performs basic arithmetic operations.
+
+## Installation
+No special installation required. Python 3.x is needed to run the application.
+
+## Running the Calculator
+```bash
+python calculator.py
+```
+
+## Operations
+1. **Add** - Adds two numbers
+2. **Subtract** - Subtracts second number from first
+3. **Multiply** - Multiplies two numbers  
+4. **Divide** - Divides first number by second (handles division by zero)
+
+## Author
+Created as a simple calculator project.

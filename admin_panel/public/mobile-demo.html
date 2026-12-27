@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart Return Ride — Customer & Driver Live Demo</title>
+    <style>
+      * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+      body { margin: 0; background: #0f172a; color: #0f172a; min-height: 100vh; padding: 20px; }
+      .topbar { max-width: 1120px; margin: 0 auto 18px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; color: #f8fafc; }
+      .topbar h1 { margin: 0; font-size: 20px; }
+      .topbar a { color: #38bdf8; font-weight: 600; text-decoration: none; background: #1e293b; padding: 8px 14px; border-radius: 10px; font-size: 13px; }
+      .grid { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; }
+      .phone { background: #f8fafc; border-radius: 24px; border: 6px solid #1e293b; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,.45); display: flex; flex-direction: column; min-height: 640px; }
+      .header { padding: 14px 18px; color: #fff; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+      .header.cust { background: linear-gradient(135deg, #0f766e, #0284c7); }
+      .header.drv { background: linear-gradient(135deg, #1e3a8a, #0f766e); }
+      .body { padding: 16px; flex: 1; overflow-y: auto; font-size: 13px; }
+      .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+      .btn { border: 0; border-radius: 10px; padding: 9px 14px; font-weight: 600; cursor: pointer; font-size: 13px; }
+      .btn-primary { background: #0f766e; color: #fff; width: 100%; }
+      .btn-amber { background: #d97706; color: #fff; width: 100%; }
+      .btn-sm { padding: 6px 10px; font-size: 12px; }
+      .btn-green { background: #16a34a; color: #fff; }
+      .btn-red { background: #dc2626; color: #fff; }
+      select, input { width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid #cbd5e1; margin: 4px 0 10px; font-size: 13px; }
+      .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+      .tab { flex: 1; padding: 8px; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; font-weight: 600; cursor: pointer; text-align: center; font-size: 12px; }
+      .tab.active { background: #0f766e; color: #fff; border-color: #0f766e; }
+      .seats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+      .seat { padding: 8px; border-radius: 8px; border: 1px solid #94a3b8; text-align: center; font-weight: 700; cursor: pointer; font-size: 12px; background: #fff; }
+      .seat.booked { background: #cbd5e1; color: #64748b; cursor: not-allowed; }
+      .seat.sel { background: #0f766e; color: #fff; border-color: #0f766e; }
+      .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #dcfce7; color: #166534; }
+      .muted { color: #64748b; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <div class="topbar">
+      <div>
+        <h1>Smart Return Ride — Live Customer & Driver Interactive Apps</h1>
+        <div class="muted" style="color:#94a3b8">Connected directly to your local backend at http://localhost:4000/api/v1</div>
+      </div>
+      <a href="/" target="_blank">Open Admin C Panel (localhost:5173) ↗</a>
+    </div>
+
+    <div class="grid">
+      <!-- CUSTOMER APP SIMULATOR -->
+      <div class="phone">
+        <div class="header cust">
+          <span>Customer App</span>
+          <span id="c-user" style="font-size:12px;font-weight:500">Not signed in</span>
+        </div>
+        <div class="body">
+          <div class="card" id="c-auth-card">
+            <strong>Quick Customer OTP Sign-In</strong>
+            <input id="c-phone" value="+919823002201" />
+            <button class="btn btn-primary" onclick="customerLogin()">1-Click Sign In (Aarav Joshi)</button>
+          </div>
+
+          <div class="tabs">
+            <div class="tab active" id="tab-p" onclick="switchCustTab('p')">Passenger</div>
+            <div class="tab" id="tab-g" onclick="switchCustTab('g')">Goods</div>
+            <div class="tab" id="tab-b" onclick="switchCustTab('b')">My Bookings</div>
+          </div>
+
+          <div id="cust-p">
+            <div class="card">
+              <label>Pickup City</label>
+              <select id="p-from">
+                <option value="18.5204,73.8567,Pune">Pune</option>
+                <option value="19.0948,74.7480,Ahmednagar" selected>Ahmednagar</option>
+                <option value="19.8762,75.3433,Chhatrapati Sambhajinagar">Sambhajinagar</option>
+              </select>
+              <label>Drop City</label>
+              <select id="p-to">
+                <option value="19.8347,75.8816,Jalna" selected>Jalna</option>
+                <option value="19.0176,72.8432,Mumbai">Mumbai</option>
+                <option value="19.9975,73.7898,Nashik">Nashik</option>
+              </select>
+              <button class="btn btn-primary" onclick="searchPassenger()">Search Return Vehicles</button>
+            </div>
+            <div id="p-results"></div>
+          </div>
+
+          <div id="cust-g" style="display:none">
+            <div class="card">
+              <label>Pickup City</label>
+              <select id="g-from">
+                <option value="18.6279,73.8415,Pune">Pune (Bhosari MIDC)</option>
+                <option value="19.0948,74.7480,Ahmednagar">Ahmednagar</option>
+              </select>
+              <label>Drop City</label>
+              <select id="g-to">
+                <option value="19.0745,72.9978,Navi Mumbai">Navi Mumbai (APMC Vashi)</option>
+                <option value="19.8347,75.8816,Jalna">Jalna MIDC</option>
+              </select>
+              <label>Goods Weight (kg)</label>
+              <input id="g-weight" type="number" value="250" />
+              <button class="btn btn-amber" onclick="searchGoods()">Search Empty-Return Trucks</button>
+            </div>
+            <div id="g-results"></div>
+          </div>
+
+          <div id="cust-b" style="display:none">
+            <button class="btn btn-sm" style="margin-bottom:10px" onclick="loadCustBookings()">Refresh Bookings</button>
+            <div id="c-bookings"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DRIVER APP SIMULATOR -->
+      <div class="phone">
+        <div class="header drv">
+          <span>Driver Partner App</span>
+          <span id="d-user" style="font-size:12px;font-weight:500">Not signed in</span>
+        </div>
+        <div class="body">
+          <div class="card">
+            <strong>Quick Verified Driver Sign-In</strong>
+            <select id="d-phone">
+              <option value="+919822001101">Rajesh Deshmukh (Innova 7-Seater)</option>
+              <option value="+919822001103">Vikram Shinde (Bolero & Tata Ace)</option>
+            </select>
+            <button class="btn btn-primary" onclick="driverLogin()">1-Click Sign In as Driver</button>
+          </div>
+
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <strong>Incoming Booking Requests</strong>
+              <button class="btn btn-sm" onclick="loadDriverBookings()">Refresh</button>
+            </div>
+            <div id="d-bookings" class="muted">Sign in as driver to view & accept requests.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const API = 'http://localhost:4000/api/v1';
+      let cToken = '';
+      let dToken = '';
+      let selectedSeats = new Set();
+
+      async function api(path, opts = {}, token = '') {
+        const res = await fetch(API + path, {
+          ...opts,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: 'Bearer ' + token } : {}),
+            ...(opts.headers || {}),
+          },
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json?.error?.message || 'Request failed');
+        return json.data;
+      }
+
+      async function otpLogin(phone, role) {
+        const req = await api('/auth/otp/request', { method: 'POST', body: JSON.stringify({ phone, role }) });
+        const ver = await api('/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone, role, otp: req.dev_otp }) });
+        return ver;
+      }
+
+      async function customerLogin() {
+        const phone = document.getElementById('c-phone').value;
+        const data = await otpLogin(phone, 'customer');
+        cToken = data.access_token;
+        document.getElementById('c-user').textContent = data.user.full_name;
+        loadCustBookings();
+      }
+
+      async function driverLogin() {
+        const phone = document.getElementById('d-phone').value;
+        const data = await otpLogin(phone, 'driver');
+        dToken = data.access_token;
+        document.getElementById('d-user').textContent = data.user.full_name;
+        loadDriverBookings();
+      }
+
+      function switchCustTab(t) {
+        ['p', 'g', 'b'].forEach(k => {
+          document.getElementById('cust-' + k).style.display = k === t ? 'block' : 'none';
+          document.getElementById('tab-' + k).classList.toggle('active', k === t);
+        });
+        if (t === 'b' && cToken) loadCustBookings();
+      }
+
+      async function searchPassenger() {
+        const [plat, plng, pcity] = document.getElementById('p-from').value.split(',');
+        const [dlat, dlng, dcity] = document.getElementById('p-to').value.split(',');
+        const data = await api(`/trips/passenger/search?pickup_lat=${plat}&pickup_lng=${plng}&drop_lat=${dlat}&drop_lng=${dlng}&passengers=1`);
+        const el = document.getElementById('p-results');
+        if (!data.matches.length) { el.innerHTML = '<div class="card muted">No matching return trips on this corridor.</div>'; return; }
+        el.innerHTML = data.matches.map(m => `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between">
+              <span class="badge">${m.matching.match_score_pct}% Match • ${m.matching.match_type}</span>
+              <strong>₹${m.price_per_seat_inr}/seat</strong>
+            </div>
+            <div style="margin:6px 0;font-weight:700">${m.trip.origin_city} → ${m.trip.destination_city} (${m.trip.trip_code})</div>
+            <div class="muted">${m.vehicle?.make_model || ''} • ${m.available_seats_count} seats free • ${m.matching.segment_distance_km} km</div>
+            <button class="btn btn-primary btn-sm" style="margin-top:8px" onclick="openSeatMap('${m.trip.id}','${pcity}',${plat},${plng},'${dcity}',${dlat},${dlng})">Select RC Seats & Book</button>
+            <div id="seats-${m.trip.id}"></div>
+          </div>
+        `).join('');
+      }
+
+      async function openSeatMap(tripId, pcity, plat, plng, dcity, dlat, dlng) {
+        selectedSeats.clear();
+        const detail = await api('/trips/passenger/' + tripId);
+        const box = document.getElementById('seats-' + tripId);
+        box.innerHTML = `
+          <div class="seats">
+            ${detail.seats.map(s => `
+              <div class="seat ${!s.is_bookable || s.status !== 'available' ? 'booked' : ''}"
+                   id="seat-${tripId}-${s.seat_code}"
+                   onclick="toggleSeat('${tripId}','${s.seat_code}',${s.is_bookable && s.status === 'available'})">
+                ${s.seat_code}<br><span style="font-weight:400">${s.is_bookable ? '₹' + s.price_inr : 'Driver'}</span>
+              </div>
+            `).join('')}
+          </div>
+          <button class="btn btn-green btn-sm" style="width:100%" onclick="bookSeats('${tripId}','${pcity}',${plat},${plng},'${dcity}',${dlat},${dlng})">Confirm Seat Booking</button>
+        `;
+      }
+
+      function toggleSeat(tripId, code, avail) {
+        if (!avail) return;
+        const el = document.getElementById(`seat-${tripId}-${code}`);
+        if (selectedSeats.has(code)) { selectedSeats.delete(code); el.classList.remove('sel'); }
+        else { selectedSeats.add(code); el.classList.add('sel'); }
+      }
+
+      async function bookSeats(tripId, pcity, plat, plng, dcity, dlat, dlng) {
+        if (!cToken) return alert('Click "1-Click Sign In" in Customer App first!');
+        if (!selectedSeats.size) return alert('Select at least one available seat');
+        try {
+          const res = await api('/bookings/passenger', {
+            method: 'POST',
+            body: JSON.stringify({
+              trip_id: tripId,
+              seat_codes: [...selectedSeats],
+              pickup_city: pcity, pickup_address: pcity + ' Stand', pickup_lat: plat, pickup_lng: plng,
+              drop_city: dcity, drop_address: dcity + ' Stand', drop_lat: dlat, drop_lng: dlng,
+            }),
+          }, cToken);
+          alert('Booked! Code: ' + res.booking.booking_code + ' | Total: ₹' + res.booking.total_payable_inr);
+          searchPassenger();
+          loadCustBookings();
+          if (dToken) loadDriverBookings();
+        } catch (e) { alert(e.message); }
+      }
+
+      async function searchGoods() {
+        const [plat, plng, pcity] = document.getElementById('g-from').value.split(',');
+        const [dlat, dlng, dcity] = document.getElementById('g-to').value.split(',');
+        const w = Number(document.getElementById('g-weight').value);
+        const data = await api(`/trips/goods/search?pickup_lat=${plat}&pickup_lng=${plng}&drop_lat=${dlat}&drop_lng=${dlng}&weight_kg=${w}`);
+        const el = document.getElementById('g-results');
+        if (!data.matches.length) { el.innerHTML = '<div class="card muted">No carriers match weight/route.</div>'; return; }
+        el.innerHTML = data.matches.map(m => `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between">
+              <span class="badge">${m.matching.match_score_pct}% Match</span>
+              <strong>₹${m.estimated_price_inr}</strong>
+            </div>
+            <div style="margin:6px 0;font-weight:700">${m.vehicle?.make_model || 'Goods Carrier'}</div>
+            <div class="muted">${m.trip.origin_city} → ${m.trip.destination_city} • Free: ${m.trip.available_capacity_kg} kg</div>
+            <button class="btn btn-amber btn-sm" style="margin-top:8px" onclick="bookGoods('${m.trip.id}','${pcity}',${plat},${plng},'${dcity}',${dlat},${dlng},${w})">Request Goods Load</button>
+          </div>
+        `).join('');
+      }
+
+      async function bookGoods(tripId, pcity, plat, plng, dcity, dlat, dlng, w) {
+        if (!cToken) return alert('Click "1-Click Sign In" in Customer App first!');
+        try {
+          const res = await api('/bookings/goods', {
+            method: 'POST',
+            body: JSON.stringify({
+              trip_id: tripId,
+              pickup_city: pcity, pickup_address: pcity + ' Hub', pickup_lat: plat, pickup_lng: plng,
+              drop_city: dcity, drop_address: dcity + ' Hub', drop_lat: dlat, drop_lng: dlng,
+              goods_category: 'Industrial & Commercial', goods_weight_kg: w,
+            }),
+          }, cToken);
+          alert('Goods Request Sent! Code: ' + res.booking.booking_code);
+          loadCustBookings();
+          if (dToken) loadDriverBookings();
+        } catch (e) { alert(e.message); }
+      }
+
+      async function loadCustBookings() {
+        if (!cToken) return;
+        const list = await api('/bookings', {}, cToken);
+        document.getElementById('c-bookings').innerHTML = list.length
+          ? list.map(b => `<div class="card"><strong>${b.booking_code}</strong> (${b.status.toUpperCase()})<div class="muted">${b.pickup_city} → ${b.drop_city} • ₹${b.total_payable_inr}</div></div>`).join('')
+          : '<div class="muted">No bookings yet.</div>';
+      }
+
+      async function loadDriverBookings() {
+        if (!dToken) return;
+        const list = await api('/bookings', {}, dToken);
+        document.getElementById('d-bookings').innerHTML = list.length
+          ? list.map(b => `
+            <div class="card">
+              <strong>${b.booking_code}</strong> • <span class="badge">${b.status}</span>
+              <div class="muted" style="margin:4px 0">${b.pickup_city} → ${b.drop_city} • Payout: ₹${b.driver_payout_inr}</div>
+              ${b.status === 'pending' ? `
+                <div style="display:flex;gap:8px;margin-top:8px">
+                  <button class="btn btn-green btn-sm" style="flex:1" onclick="drvRespond('${b.id}','accept')">Accept</button>
+                  <button class="btn btn-red btn-sm" style="flex:1" onclick="drvRespond('${b.id}','reject')">Reject</button>
+                </div>` : ''}
+            </div>`).join('')
+          : '<div class="muted">No requests for this driver yet.</div>';
+      }
+
+      async function drvRespond(id, action) {
+        await api(`/bookings/${id}/${action}`, { method: 'POST', body: JSON.stringify({}) }, dToken);
+        loadDriverBookings();
+        if (cToken) loadCustBookings();
+      }
+    </script>
+  </body>
+</html>

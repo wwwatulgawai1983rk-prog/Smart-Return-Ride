@@ -1,0 +1,968 @@
+openapi: 3.1.0
+info:
+  title: Smart Return Ride (SRR) API
+  version: 1.0.0
+  description: >
+    REST & WebSocket API specification for Smart Return Ride — Indian intercity empty-return
+    passenger travel and commercial goods transport platform.
+servers:
+  - url: http://localhost:4000
+    description: Local Development Server
+  - url: https://api.smartreturnride.in
+    description: Production API Server
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    SuccessEnvelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data: {}
+        meta:
+          type: object
+    ErrorEnvelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+          const: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: array
+              items: {}
+    OtpRequest:
+      type: object
+      required: [phone, role]
+      properties:
+        phone:
+          type: string
+          example: "+919823002201"
+        role:
+          type: string
+          enum: [customer, driver]
+    OtpVerifyRequest:
+      type: object
+      required: [phone, role, otp]
+      properties:
+        phone:
+          type: string
+        role:
+          type: string
+          enum: [customer, driver]
+        otp:
+          type: string
+        full_name:
+          type: string
+        preferred_language:
+          type: string
+          enum: [en, hi, mr]
+    AdminLoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    SeatLayout:
+      type: object
+      required: [rows, cols, seats]
+      properties:
+        layout_name:
+          type: string
+        rows:
+          type: integer
+        cols:
+          type: integer
+        seats:
+          type: array
+          items:
+            type: object
+            required: [code, label, row, col, type, bookable]
+            properties:
+              code:
+                type: string
+              label:
+                type: string
+              row:
+                type: integer
+              col:
+                type: integer
+              type:
+                type: string
+                enum: [driver, front, window, middle, aisle]
+              bookable:
+                type: boolean
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: Service healthy
+  /api/v1/auth/otp/request:
+    post:
+      summary: Request mobile OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtpRequest"
+      responses:
+        "200":
+          description: OTP generated
+  /api/v1/auth/otp/verify:
+    post:
+      summary: Verify mobile OTP and issue JWTs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtpVerifyRequest"
+      responses:
+        "200":
+          description: Authenticated
+  /api/v1/auth/refresh:
+    post:
+      summary: Refresh access token
+      responses:
+        "200":
+          description: Token refreshed
+  /api/v1/auth/logout:
+    post:
+      summary: Logout and revoke refresh token
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Logged out
+  /api/v1/auth/me:
+    get:
+      summary: Get current authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Current user
+  /api/v1/admin/auth/login:
+    post:
+      summary: Admin email and password login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLoginRequest"
+      responses:
+        "200":
+          description: Admin authenticated
+  /api/v1/customers/profile:
+    get:
+      summary: Get customer profile
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Customer profile
+    patch:
+      summary: Update customer profile
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Profile updated
+  /api/v1/customers/addresses:
+    get:
+      summary: List saved addresses
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Saved addresses
+    post:
+      summary: Add saved address
+      security:
+        - BearerAuth: []
+      responses:
+        "201":
+          description: Address created
+  /api/v1/customers/addresses/{addressId}:
+    delete:
+      summary: Delete saved address
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: addressId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Address deleted
+  /api/v1/drivers/profile:
+    get:
+      summary: Get driver profile and KYC state
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Driver profile
+    patch:
+      summary: Update driver profile
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Driver profile updated
+  /api/v1/drivers/kyc:
+    post:
+      summary: Submit driver KYC documents
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: KYC submitted
+  /api/v1/drivers/dashboard:
+    get:
+      summary: Driver dashboard metrics
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Dashboard summary
+  /api/v1/vehicles/categories:
+    get:
+      summary: List passenger and goods vehicle categories
+      responses:
+        "200":
+          description: Category list
+  /api/v1/vehicles/my:
+    get:
+      summary: List driver's registered vehicles
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Vehicle list
+  /api/v1/vehicles:
+    post:
+      summary: Register a vehicle with RC seat layout or goods load capacity
+      security:
+        - BearerAuth: []
+      responses:
+        "201":
+          description: Vehicle registered
+  /api/v1/vehicles/{vehicleId}:
+    patch:
+      summary: Update vehicle details or RC seat layout
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: vehicleId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Vehicle updated
+  /api/v1/trips/passenger:
+    post:
+      summary: Publish a passenger trip
+      security:
+        - BearerAuth: []
+      responses:
+        "201":
+          description: Passenger trip published
+  /api/v1/trips/passenger/my:
+    get:
+      summary: List driver's passenger trips
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Driver passenger trips
+  /api/v1/trips/passenger/search:
+    get:
+      summary: Search matching passenger return/route trips
+      parameters:
+        - in: query
+          name: pickup_lat
+          schema: { type: number }
+        - in: query
+          name: pickup_lng
+          schema: { type: number }
+        - in: query
+          name: drop_lat
+          schema: { type: number }
+        - in: query
+          name: drop_lng
+          schema: { type: number }
+        - in: query
+          name: passengers
+          schema: { type: integer, default: 1 }
+      responses:
+        "200":
+          description: Ranked passenger trip matches
+  /api/v1/trips/passenger/{tripId}:
+    get:
+      summary: Get passenger trip details and live seat map
+      parameters:
+        - in: path
+          name: tripId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Trip details and seat statuses
+    patch:
+      summary: Update, pause, or cancel a passenger trip
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tripId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Trip updated
+  /api/v1/trips/passenger/{tripId}/start:
+    post:
+      summary: Start passenger trip and enable live tracking
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tripId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Trip started
+  /api/v1/trips/passenger/{tripId}/complete:
+    post:
+      summary: Complete passenger trip and disable live tracking
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tripId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Trip completed
+  /api/v1/trips/passenger/{tripId}/seats/lock:
+    post:
+      summary: Temporarily lock selected seats before booking
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tripId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Seats locked
+  /api/v1/bookings/passenger:
+    post:
+      summary: Atomically book selected seats on a passenger trip
+      security:
+        - BearerAuth: []
+      responses:
+        "201":
+          description: Passenger booking created
+        "409":
+          description: Seat already booked or locked
+  /api/v1/trips/goods:
+    post:
+      summary: Publish a goods / empty-return carrier trip
+      security:
+        - BearerAuth: []
+      responses:
+        "201":
+          description: Goods trip published
+  /api/v1/trips/goods/my:
+    get:
+      summary: List driver's goods trips
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Driver goods trips
+  /api/v1/trips/goods/search:
+    get:
+      summary: Search matching goods carrier trips with capacity filtering
+      responses:
+        "200":
+          description: Ranked goods trip matches
+  /api/v1/trips/goods/{tripId}:
+    get:
+      summary: Get goods trip details
+      parameters:
+        - in: path
+          name: tripId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Goods trip details
+    patch:
+      summary: Update, pause, or cancel a goods trip
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tripId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Goods trip updated
+  /api/v1/trips/goods/{tripId}/start:
+    post:
+      summary: Start goods trip and enable live tracking
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tripId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Goods trip started
+  /api/v1/trips/goods/{tripId}/complete:
+    post:
+      summary: Complete goods trip and disable live tracking
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tripId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Goods trip completed
+  /api/v1/bookings/goods:
+    post:
+      summary: Request a goods booking with capacity enforcement
+      security:
+        - BearerAuth: []
+      responses:
+        "201":
+          description: Goods booking created
+        "409":
+          description: Load exceeds available capacity
+  /api/v1/bookings/{bookingId}/negotiate:
+    post:
+      summary: Submit counter-offer price for goods booking
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Offer recorded
+  /api/v1/bookings/{bookingId}/negotiate/{negotiationId}/respond:
+    post:
+      summary: Accept or reject negotiation offer
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: negotiationId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Negotiation resolved
+  /api/v1/bookings:
+    get:
+      summary: List bookings for authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Booking list
+  /api/v1/bookings/{bookingId}:
+    get:
+      summary: Get booking detail
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Booking detail
+  /api/v1/bookings/{bookingId}/accept:
+    post:
+      summary: Driver accepts booking request
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Booking accepted
+  /api/v1/bookings/{bookingId}/reject:
+    post:
+      summary: Driver rejects booking request
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Booking rejected
+  /api/v1/bookings/{bookingId}/cancel:
+    post:
+      summary: Cancel booking with refund calculation
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Booking cancelled
+  /api/v1/bookings/{bookingId}/chat:
+    get:
+      summary: List booking chat messages
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Chat messages
+    post:
+      summary: Send booking chat message
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Message sent
+  /api/v1/bookings/{bookingId}/rating:
+    post:
+      summary: Submit rating and review for completed booking
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Rating recorded
+  /api/v1/complaints:
+    post:
+      summary: File support complaint
+      security:
+        - BearerAuth: []
+      responses:
+        "201":
+          description: Complaint created
+  /api/v1/maps/autocomplete:
+    get:
+      summary: Places autocomplete proxy
+      responses:
+        "200":
+          description: Autocomplete suggestions
+  /api/v1/maps/place-details:
+    get:
+      summary: Place geometry & address details proxy
+      responses:
+        "200":
+          description: Place details
+  /api/v1/maps/route-preview:
+    post:
+      summary: Road distance, duration, and encoded polyline
+      responses:
+        "200":
+          description: Route geometry and road metrics
+  /api/v1/tracking/location:
+    post:
+      summary: Driver live GPS ping
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Location recorded
+  /api/v1/tracking/stop:
+    post:
+      summary: Stop driver live location sharing
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Location sharing stopped
+  /api/v1/tracking/bookings/{bookingId}/live:
+    get:
+      summary: Privacy-gated live driver location for active booking
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Live coordinates
+        "403":
+          description: Unauthorized or trip completed/cancelled
+  /api/v1/payments/orders:
+    post:
+      summary: Create Razorpay payment order
+      security:
+        - BearerAuth: []
+      responses:
+        "201":
+          description: Order created
+  /api/v1/payments/verify:
+    post:
+      summary: Verify Razorpay HMAC signature and confirm booking
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Payment verified
+  /api/v1/payments/webhook:
+    post:
+      summary: Razorpay webhook receiver
+      responses:
+        "200":
+          description: Webhook processed
+  /api/v1/payments/history:
+    get:
+      summary: List user payment records
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Payment history
+  /api/v1/payments/{paymentId}/refund:
+    post:
+      summary: Trigger payment refund
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: paymentId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Refund processed
+  /api/v1/notifications:
+    get:
+      summary: List notifications
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Notification list
+  /api/v1/notifications/{id}/read:
+    patch:
+      summary: Mark notification read
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Marked read
+  /api/v1/notifications/read-all:
+    post:
+      summary: Mark all notifications read
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: All marked read
+  /api/v1/admin/dashboard/kpis:
+    get:
+      summary: Admin dashboard KPIs
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: KPI metrics
+  /api/v1/admin/customers:
+    get:
+      summary: List customers
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Customer list
+  /api/v1/admin/customers/{id}:
+    patch:
+      summary: Update customer details
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Updated
+  /api/v1/admin/customers/{id}/block:
+    post:
+      summary: Block or unblock customer
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Updated
+  /api/v1/admin/drivers:
+    get:
+      summary: List drivers and KYC status
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Driver list
+  /api/v1/admin/drivers/{id}/kyc:
+    post:
+      summary: Approve or reject driver KYC
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: KYC updated
+  /api/v1/admin/drivers/{id}/block:
+    post:
+      summary: Block or unblock driver
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Updated
+  /api/v1/admin/vehicles:
+    get:
+      summary: List registered vehicles
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Vehicle list
+  /api/v1/admin/vehicles/{id}/approve:
+    post:
+      summary: Approve or reject registered vehicle
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Vehicle status updated
+  /api/v1/admin/vehicle-categories:
+    get:
+      summary: List vehicle categories
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Categories
+    post:
+      summary: Create vehicle category
+      security:
+        - BearerAuth: []
+      responses:
+        "201":
+          description: Category created
+  /api/v1/admin/vehicle-categories/{id}:
+    patch:
+      summary: Update vehicle category
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Category updated
+  /api/v1/admin/bookings:
+    get:
+      summary: Search and filter all passenger and goods bookings
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Bookings
+  /api/v1/admin/live-map:
+    get:
+      summary: Live active drivers and trips for monitoring map
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Live driver feed
+  /api/v1/admin/finance/summary:
+    get:
+      summary: Financial summary (revenue, commission, payouts)
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Financial summary
+  /api/v1/admin/finance/payments:
+    get:
+      summary: List financial transactions
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Transactions
+  /api/v1/admin/finance/export.csv:
+    get:
+      summary: Export financial transactions CSV
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: CSV file
+  /api/v1/admin/commission-rules:
+    get:
+      summary: Get passenger and goods commission rules
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Commission rules
+  /api/v1/admin/commission-rules/{serviceType}:
+    put:
+      summary: Update commission rule for passenger or goods
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: serviceType
+          required: true
+          schema:
+            type: string
+            enum: [passenger, goods]
+      responses:
+        "200":
+          description: Commission rule updated
+  /api/v1/admin/settings:
+    get:
+      summary: Get platform app settings
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: App settings
+    put:
+      summary: Update platform app settings
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Settings updated
+  /api/v1/admin/complaints:
+    get:
+      summary: List support complaints
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Complaints
+  /api/v1/admin/complaints/{id}:
+    patch:
+      summary: Update complaint resolution
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Complaint updated
+  /api/v1/admin/audit-logs:
+    get:
+      summary: View admin audit logs
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Audit log entries

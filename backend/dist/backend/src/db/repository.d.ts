@@ -1,0 +1,167 @@
+import { AdminAuditLog, AppSetting, Booking, ChatMessage, CommissionRule, Complaint, DriverProfile, GoodsNegotiation, GoodsTrip, LiveLocation, NotificationRecord, OtpVerification, PassengerTrip, PaymentRecord, RatingReview, RefreshTokenRecord, SavedAddress, TripSeat, User, Vehicle, VehicleCategory } from '../types/domain';
+declare class DataRepository {
+    private memory;
+    private useMemory;
+    private initialized;
+    init(): Promise<'memory' | 'postgres'>;
+    isMemoryMode(): boolean;
+    resetMemory(): void;
+    findUserById(id: string): Promise<User | null>;
+    findUserByPhoneAndRole(phone: string, role: 'customer' | 'driver'): Promise<User | null>;
+    findUserByPhoneAny(phone: string): Promise<User | null>;
+    findAdminByEmail(email: string): Promise<User | null>;
+    createUser(input: {
+        role: 'customer' | 'driver' | 'admin';
+        full_name: string;
+        phone?: string | null;
+        email?: string | null;
+        password_hash?: string | null;
+        preferred_language?: 'en' | 'hi' | 'mr';
+    }): Promise<User>;
+    updateUser(id: string, patch: Partial<Pick<User, 'full_name' | 'email' | 'avatar_url' | 'preferred_language' | 'fcm_token' | 'is_blocked' | 'block_reason' | 'last_login_at'>>): Promise<User | null>;
+    createOtpVerification(input: {
+        phone: string;
+        role: 'customer' | 'driver';
+        otp_hash: string;
+        expires_at: string;
+        ip_address?: string | null;
+    }): Promise<OtpVerification>;
+    countRecentOtps(phone: string, windowSeconds: number): Promise<number>;
+    getLatestOtp(phone: string, role: 'customer' | 'driver'): Promise<OtpVerification | null>;
+    incrementOtpAttempts(id: string): Promise<void>;
+    markOtpVerified(id: string): Promise<void>;
+    saveRefreshToken(userId: string, tokenHash: string, expiresAt: string): Promise<void>;
+    findActiveRefreshToken(tokenHash: string): Promise<RefreshTokenRecord | null>;
+    revokeRefreshToken(tokenHash: string): Promise<void>;
+    listSavedAddresses(userId: string): Promise<SavedAddress[]>;
+    createSavedAddress(input: Omit<SavedAddress, 'id' | 'created_at'>): Promise<SavedAddress>;
+    deleteSavedAddress(userId: string, addressId: string): Promise<boolean>;
+    getDriverProfile(userId: string): Promise<DriverProfile | null>;
+    upsertDriverKyc(userId: string, input: {
+        driving_licence_number: string;
+        driving_licence_url: string;
+        aadhaar_last4: string;
+    }): Promise<DriverProfile>;
+    updateDriverProfile(userId: string, patch: Partial<DriverProfile>): Promise<DriverProfile | null>;
+    listVehicleCategories(type?: 'passenger' | 'goods'): Promise<VehicleCategory[]>;
+    findVehicleCategoryById(id: string): Promise<VehicleCategory | null>;
+    createVehicleCategory(input: Omit<VehicleCategory, 'id' | 'created_at' | 'updated_at'>): Promise<VehicleCategory>;
+    updateVehicleCategory(id: string, patch: Partial<VehicleCategory>): Promise<VehicleCategory | null>;
+    listDriverVehicles(driverId: string): Promise<Vehicle[]>;
+    findVehicleById(id: string): Promise<Vehicle | null>;
+    createVehicle(input: Omit<Vehicle, 'id' | 'approval_status' | 'rejection_reason' | 'is_active' | 'created_at' | 'updated_at'>): Promise<Vehicle>;
+    updateVehicle(id: string, patch: Partial<Vehicle>): Promise<Vehicle | null>;
+    createPassengerTrip(input: Omit<PassengerTrip, 'id' | 'trip_code' | 'booked_seats_count' | 'live_tracking_enabled' | 'started_at' | 'completed_at' | 'created_at' | 'updated_at'>, seatPrices?: Record<string, number>): Promise<{
+        trip: PassengerTrip;
+        seats: TripSeat[];
+    }>;
+    listPassengerTrips(filter?: {
+        driverId?: string;
+        status?: string;
+    }): Promise<PassengerTrip[]>;
+    findPassengerTripById(id: string): Promise<PassengerTrip | null>;
+    updatePassengerTrip(id: string, patch: Partial<PassengerTrip>): Promise<PassengerTrip | null>;
+    listTripSeats(tripId: string): Promise<TripSeat[]>;
+    lockTripSeats(tripId: string, customerId: string, seatCodes: string[], ttlSeconds?: number): Promise<{
+        locked_seats: TripSeat[];
+        locked_until: string;
+    }>;
+    createGoodsTrip(input: Omit<GoodsTrip, 'id' | 'trip_code' | 'live_tracking_enabled' | 'started_at' | 'completed_at' | 'created_at' | 'updated_at'>): Promise<GoodsTrip>;
+    listGoodsTrips(filter?: {
+        driverId?: string;
+        status?: string;
+    }): Promise<GoodsTrip[]>;
+    findGoodsTripById(id: string): Promise<GoodsTrip | null>;
+    updateGoodsTrip(id: string, patch: Partial<GoodsTrip>): Promise<GoodsTrip | null>;
+    createPassengerBookingAtomic(input: {
+        trip_id: string;
+        customer_id: string;
+        seat_codes: string[];
+        pickup_city: string;
+        pickup_address: string;
+        pickup_lat: number;
+        pickup_lng: number;
+        drop_city: string;
+        drop_address: string;
+        drop_lat: number;
+        drop_lng: number;
+        road_distance_km: number;
+        match_score_pct: number | null;
+        commission_rule: CommissionRule;
+    }): Promise<{
+        booking: Booking;
+        seats: TripSeat[];
+    }>;
+    createGoodsBookingAtomic(input: {
+        trip_id: string;
+        customer_id: string;
+        pickup_city: string;
+        pickup_address: string;
+        pickup_lat: number;
+        pickup_lng: number;
+        drop_city: string;
+        drop_address: string;
+        drop_lat: number;
+        drop_lng: number;
+        road_distance_km: number;
+        match_score_pct: number | null;
+        goods_category: string;
+        goods_weight_kg: number;
+        goods_dimensions_ft?: {
+            length: number;
+            width: number;
+            height: number;
+        } | null;
+        goods_photo_urls?: string[];
+        special_instructions?: string | null;
+        offered_fare_inr?: number;
+        commission_rule: CommissionRule;
+    }): Promise<{
+        booking: Booking;
+        negotiation?: GoodsNegotiation;
+    }>;
+    findBookingById(id: string): Promise<Booking | null>;
+    listBookings(filter?: {
+        customerId?: string;
+        driverId?: string;
+        type?: 'passenger' | 'goods';
+        status?: string;
+    }): Promise<Booking[]>;
+    updateBooking(id: string, patch: Partial<Booking>): Promise<Booking | null>;
+    releaseBookingInventory(booking: Booking): Promise<void>;
+    listNegotiations(bookingId: string): Promise<GoodsNegotiation[]>;
+    createNegotiation(input: Omit<GoodsNegotiation, 'id' | 'status' | 'created_at'>): Promise<GoodsNegotiation>;
+    updateNegotiationStatus(id: string, status: GoodsNegotiation['status']): Promise<GoodsNegotiation | null>;
+    createPayment(input: Omit<PaymentRecord, 'id' | 'razorpay_payment_id' | 'razorpay_signature' | 'payment_method' | 'refund_id' | 'refund_amount_inr' | 'refund_status' | 'webhook_payload' | 'paid_at' | 'refunded_at' | 'created_at' | 'updated_at'>): Promise<PaymentRecord>;
+    findPaymentByOrderId(orderId: string): Promise<PaymentRecord | null>;
+    findPaymentByBookingId(bookingId: string): Promise<PaymentRecord | null>;
+    findPaymentById(id: string): Promise<PaymentRecord | null>;
+    updatePayment(id: string, patch: Partial<PaymentRecord>): Promise<PaymentRecord | null>;
+    listPayments(userId?: string): Promise<PaymentRecord[]>;
+    recordLiveLocation(input: Omit<LiveLocation, 'id' | 'recorded_at'>): Promise<LiveLocation>;
+    getLatestLocationForTrip(tripId: string): Promise<LiveLocation | null>;
+    stopTrackingForTrip(tripId: string): Promise<void>;
+    listChatMessages(bookingId: string): Promise<ChatMessage[]>;
+    createChatMessage(input: Omit<ChatMessage, 'id' | 'is_read' | 'created_at'>): Promise<ChatMessage>;
+    createNotification(input: Omit<NotificationRecord, 'id' | 'is_read' | 'created_at'>): Promise<NotificationRecord>;
+    listNotifications(userId: string, unreadOnly?: boolean): Promise<NotificationRecord[]>;
+    markNotificationRead(id: string, userId: string): Promise<NotificationRecord | null>;
+    markAllNotificationsRead(userId: string): Promise<number>;
+    createRating(input: Omit<RatingReview, 'id' | 'created_at'>): Promise<RatingReview>;
+    createComplaint(input: Omit<Complaint, 'id' | 'status' | 'admin_notes' | 'resolved_by' | 'created_at' | 'updated_at'>): Promise<Complaint>;
+    listComplaints(): Promise<Complaint[]>;
+    updateComplaint(id: string, patch: Partial<Complaint>): Promise<Complaint | null>;
+    getCommissionRule(serviceType: 'passenger' | 'goods'): Promise<CommissionRule>;
+    listCommissionRules(): Promise<CommissionRule[]>;
+    upsertCommissionRule(serviceType: 'passenger' | 'goods', patch: Partial<CommissionRule>, adminId: string): Promise<CommissionRule>;
+    listSettings(): Promise<AppSetting[]>;
+    getSetting(key: string): Promise<AppSetting | null>;
+    upsertSetting(key: string, value: unknown, adminId: string, description?: string): Promise<AppSetting>;
+    addAuditLog(input: Omit<AdminAuditLog, 'id' | 'created_at'>): Promise<AdminAuditLog>;
+    listAuditLogs(limit?: number): Promise<AdminAuditLog[]>;
+    listUsersByRole(role: 'customer' | 'driver' | 'admin'): Promise<User[]>;
+    listAllDriverProfiles(): Promise<DriverProfile[]>;
+    listAllVehicles(): Promise<Vehicle[]>;
+}
+export declare const repo: DataRepository;
+export {};

@@ -1,0 +1,5 @@
+is there# Copy this file to android/local.properties and fill in local values.
+# NEVER commit android/local.properties to version control.
+sdk.dir=C:\\Users\\YOUR_USER\\AppData\\Local\\Android\\Sdk
+flutter.sdk=C:\\src\\flutter
+MAPS_API_KEY=YOUR_GOOGLE_MAPS_ANDROID_API_KEY

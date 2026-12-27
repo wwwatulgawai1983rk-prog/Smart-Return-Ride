@@ -1,0 +1,8 @@
+# Calculator Python Project
+# Created a simple calculator application
+
+calculator-python/
+├── calculator.py
+├── README.md
+├── requirements.txt
+└── .gitignore
