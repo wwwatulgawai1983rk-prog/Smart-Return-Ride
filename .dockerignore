@@ -1,0 +1,15 @@
+node_modules
+npm-debug.log
+build
+dist
+.git
+.gitignore
+.env
+.env.production
+customer_android_app
+driver_android_app
+admin_panel
+*.apk
+*.aab
+.idea
+.vscode
