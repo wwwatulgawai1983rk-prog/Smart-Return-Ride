@@ -3,6 +3,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { ENV } from './config/env';
+import { testConnection } from './config/database';
 import { sendError, sendSuccess } from './common/http';
 import { repo } from './db/repository';
 import { errorHandler } from './middleware/validate';
@@ -50,11 +51,28 @@ export function createApp() {
     );
   }
 
-  app.get(['/health', '/api/v1/health'], (_req, res) => {
-    sendSuccess(res, {
-      status: 'ok',
-      service: 'smart-return-ride-backend',
-      db_mode: repo.isMemoryMode() ? 'in-memory' : 'postgresql',
+  app.get(['/health', '/api/v1/health'], async (_req, res) => {
+    let dbConnected = true;
+    if (!repo.isMemoryMode()) {
+      dbConnected = await testConnection();
+    }
+
+    if (!dbConnected && ENV.NODE_ENV === 'production') {
+      res.status(503).json({
+        success: false,
+        status: 'unhealthy',
+        service: 'Smart Return Ride Backend',
+        error: 'Database connection unavailable',
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      status: 'healthy',
+      service: 'Smart Return Ride Backend',
+      db_status: dbConnected ? 'connected' : 'in-memory-fallback',
       timestamp: new Date().toISOString(),
     });
   });

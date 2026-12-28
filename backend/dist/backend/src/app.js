@@ -9,6 +9,7 @@ const express_1 = __importDefault(require("express"));
 const express_rate_limit_1 = __importDefault(require("express-rate-limit"));
 const helmet_1 = __importDefault(require("helmet"));
 const env_1 = require("./config/env");
+const database_1 = require("./config/database");
 const http_1 = require("./common/http");
 const repository_1 = require("./db/repository");
 const validate_1 = require("./middleware/validate");
@@ -47,11 +48,26 @@ function createApp() {
             legacyHeaders: false,
         }));
     }
-    app.get(['/health', '/api/v1/health'], (_req, res) => {
-        (0, http_1.sendSuccess)(res, {
-            status: 'ok',
-            service: 'smart-return-ride-backend',
-            db_mode: repository_1.repo.isMemoryMode() ? 'in-memory' : 'postgresql',
+    app.get(['/health', '/api/v1/health'], async (_req, res) => {
+        let dbConnected = true;
+        if (!repository_1.repo.isMemoryMode()) {
+            dbConnected = await (0, database_1.testConnection)();
+        }
+        if (!dbConnected && env_1.ENV.NODE_ENV === 'production') {
+            res.status(503).json({
+                success: false,
+                status: 'unhealthy',
+                service: 'Smart Return Ride Backend',
+                error: 'Database connection unavailable',
+                timestamp: new Date().toISOString(),
+            });
+            return;
+        }
+        res.status(200).json({
+            success: true,
+            status: 'healthy',
+            service: 'Smart Return Ride Backend',
+            db_status: dbConnected ? 'connected' : 'in-memory-fallback',
             timestamp: new Date().toISOString(),
         });
     });
