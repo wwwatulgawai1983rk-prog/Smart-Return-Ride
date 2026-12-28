@@ -47,7 +47,7 @@ function createApp() {
             legacyHeaders: false,
         }));
     }
-    app.get('/api/v1/health', (_req, res) => {
+    app.get(['/health', '/api/v1/health'], (_req, res) => {
         (0, http_1.sendSuccess)(res, {
             status: 'ok',
             service: 'smart-return-ride-backend',
@@ -55,19 +55,20 @@ function createApp() {
             timestamp: new Date().toISOString(),
         });
     });
-    app.use('/api/v1/auth', auth_routes_1.authRouter);
-    app.use('/api/v1/admin/auth', auth_routes_1.adminAuthRouter);
-    app.use('/api/v1/customers', customer_routes_1.customerRouter);
-    app.use('/api/v1/drivers', driver_routes_1.driverRouter);
-    app.use('/api/v1/vehicles', vehicle_routes_1.vehicleRouter);
-    app.use('/api/v1/trips', trip_routes_1.tripRouter);
-    app.use('/api/v1/bookings', booking_routes_1.bookingRouter);
-    app.use('/api/v1/complaints', booking_routes_1.complaintRouter);
-    app.use('/api/v1/maps', maps_routes_1.mapsRouter);
-    app.use('/api/v1/tracking', tracking_routes_1.trackingRouter);
-    app.use('/api/v1/payments', payment_routes_1.paymentRouter);
-    app.use('/api/v1/notifications', notification_routes_1.notificationRouter);
-    app.use('/api/v1/admin', admin_routes_1.adminRouter);
+    // Support both /api/v1/* and /* path mounts for bulletproof routing
+    app.use(['/api/v1/auth', '/auth'], auth_routes_1.authRouter);
+    app.use(['/api/v1/admin/auth', '/admin/auth'], auth_routes_1.adminAuthRouter);
+    app.use(['/api/v1/customers', '/customers'], customer_routes_1.customerRouter);
+    app.use(['/api/v1/drivers', '/drivers'], driver_routes_1.driverRouter);
+    app.use(['/api/v1/vehicles', '/vehicles'], vehicle_routes_1.vehicleRouter);
+    app.use(['/api/v1/trips', '/trips'], trip_routes_1.tripRouter);
+    app.use(['/api/v1/bookings', '/bookings'], booking_routes_1.bookingRouter);
+    app.use(['/api/v1/complaints', '/complaints'], booking_routes_1.complaintRouter);
+    app.use(['/api/v1/maps', '/maps'], maps_routes_1.mapsRouter);
+    app.use(['/api/v1/tracking', '/tracking'], tracking_routes_1.trackingRouter);
+    app.use(['/api/v1/payments', '/payments'], payment_routes_1.paymentRouter);
+    app.use(['/api/v1/notifications', '/notifications'], notification_routes_1.notificationRouter);
+    app.use(['/api/v1/admin', '/admin'], admin_routes_1.adminRouter);
     app.use((_req, res) => {
         (0, http_1.sendError)(res, 404, 'NOT_FOUND', 'API endpoint not found');
     });

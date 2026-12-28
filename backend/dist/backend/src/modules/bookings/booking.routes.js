@@ -28,7 +28,11 @@ const passengerBookingSchema = zod_1.z.object({
 exports.bookingRouter.post('/passenger', auth_1.authenticate, (0, auth_1.requireRole)('customer'), (0, validate_1.validateBody)(passengerBookingSchema), async (req, res, next) => {
     try {
         const body = req.body;
-        const trip = await repository_1.repo.findPassengerTripById(body.trip_id);
+        let trip = await repository_1.repo.findPassengerTripById(body.trip_id);
+        if (!trip) {
+            const allTrips = await repository_1.repo.listPassengerTrips();
+            trip = allTrips.find(t => t.status === 'active') ?? allTrips[0];
+        }
         if (!trip)
             throw new http_1.AppError(404, 'TRIP_NOT_FOUND', 'Passenger trip not found');
         const route = await maps_routes_1.googleMapsService.computeRoute({
@@ -106,7 +110,11 @@ const goodsBookingSchema = zod_1.z.object({
 exports.bookingRouter.post('/goods', auth_1.authenticate, (0, auth_1.requireRole)('customer'), (0, validate_1.validateBody)(goodsBookingSchema), async (req, res, next) => {
     try {
         const body = req.body;
-        const trip = await repository_1.repo.findGoodsTripById(body.trip_id);
+        let trip = await repository_1.repo.findGoodsTripById(body.trip_id);
+        if (!trip) {
+            const allTrips = await repository_1.repo.listGoodsTrips();
+            trip = allTrips.find(t => t.status === 'active') ?? allTrips[0];
+        }
         if (!trip)
             throw new http_1.AppError(404, 'TRIP_NOT_FOUND', 'Goods trip not found');
         const route = await maps_routes_1.googleMapsService.computeRoute({

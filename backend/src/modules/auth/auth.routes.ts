@@ -21,7 +21,7 @@ const otpRequestSchema = z.object({
   role: z.enum(['customer', 'driver']),
 });
 
-authRouter.post('/otp/request', validateBody(otpRequestSchema), async (req, res, next) => {
+authRouter.post(['/otp/request', '/send-otp', '/otp/resend', '/resend-otp'], validateBody(otpRequestSchema), async (req, res, next) => {
   try {
     const { phone, role } = req.body as z.infer<typeof otpRequestSchema>;
 
@@ -74,7 +74,7 @@ const otpVerifySchema = z.object({
   preferred_language: z.enum(['en', 'hi', 'mr']).optional(),
 });
 
-authRouter.post('/otp/verify', validateBody(otpVerifySchema), async (req, res, next) => {
+authRouter.post(['/otp/verify', '/verify-otp'], validateBody(otpVerifySchema), async (req, res, next) => {
   try {
     const { phone, role, otp, full_name, preferred_language } = req.body as z.infer<
       typeof otpVerifySchema
@@ -136,6 +136,112 @@ authRouter.post('/otp/verify', validateBody(otpVerifySchema), async (req, res, n
         ...safeUser,
         ...(driverProfile ? { driver_profile: driverProfile } : {}),
       },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const registerSchema = z.object({
+  full_name: z.string().min(2).max(120),
+  identifier: z.string().min(3),
+  password: z.string().min(6),
+  role: z.enum(['customer', 'driver']),
+});
+
+authRouter.post('/register', validateBody(registerSchema), async (req, res, next) => {
+  try {
+    const { full_name, identifier, password, role } = req.body as z.infer<typeof registerSchema>;
+    const isEmail = identifier.includes('@');
+    const phone = isEmail ? null : (identifier.startsWith('+') ? identifier : `+91${identifier}`);
+    const email = isEmail ? identifier : null;
+
+    const existing = isEmail
+      ? await repo.findUserByEmail(email!)
+      : await repo.findUserByPhoneAndRole(phone!, role);
+
+    if (existing) {
+      throw new AppError(409, 'USER_EXISTS', 'Account already exists with this mobile number or email');
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const user = await repo.createUser({
+      role,
+      full_name,
+      phone,
+      email,
+      password_hash: passwordHash,
+      preferred_language: 'en',
+    });
+
+    const accessToken = signAccessToken(user);
+    const refreshToken = signRefreshToken(user);
+    await repo.saveRefreshToken(
+      user.id,
+      hashToken(refreshToken),
+      new Date(Date.now() + 30 * 86400_000).toISOString()
+    );
+
+    const driverProfile = role === 'driver' ? await repo.getDriverProfile(user.id) : undefined;
+    const { password_hash: _ph, ...safeUser } = user;
+
+    sendSuccess(res, {
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      user: { ...safeUser, ...(driverProfile ? { driver_profile: driverProfile } : {}) },
+    }, 'Account registered successfully', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+const loginSchema = z.object({
+  identifier: z.string().min(3),
+  password: z.string().min(1),
+  role: z.enum(['customer', 'driver']),
+});
+
+authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
+  try {
+    const { identifier, password, role } = req.body as z.infer<typeof loginSchema>;
+    const isEmail = identifier.includes('@');
+    const phone = isEmail ? null : (identifier.startsWith('+') ? identifier : `+91${identifier}`);
+    const email = isEmail ? identifier : null;
+
+    let user = isEmail
+      ? await repo.findUserByEmail(email!)
+      : await repo.findUserByPhoneAndRole(phone!, role);
+
+    if (!user || !user.password_hash) {
+      throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid mobile/email or password');
+    }
+
+    const valid = await bcrypt.compare(password, user.password_hash);
+    if (!valid) {
+      throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid mobile/email or password');
+    }
+
+    if (user.is_blocked) {
+      throw new AppError(403, 'ACCOUNT_BLOCKED', user.block_reason || 'Account is blocked');
+    }
+
+    user = (await repo.updateUser(user.id, { last_login_at: new Date().toISOString() })) ?? user;
+
+    const accessToken = signAccessToken(user);
+    const refreshToken = signRefreshToken(user);
+    await repo.saveRefreshToken(
+      user.id,
+      hashToken(refreshToken),
+      new Date(Date.now() + 30 * 86400_000).toISOString()
+    );
+
+    const driverProfile = role === 'driver' ? await repo.getDriverProfile(user.id) : undefined;
+    const { password_hash: _ph, ...safeUser } = user;
+
+    sendSuccess(res, {
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      user: { ...safeUser, ...(driverProfile ? { driver_profile: driverProfile } : {}) },
     });
   } catch (err) {
     next(err);

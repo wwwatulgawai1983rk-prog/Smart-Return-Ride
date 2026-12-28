@@ -7,6 +7,7 @@ declare class DataRepository {
     isMemoryMode(): boolean;
     resetMemory(): void;
     findUserById(id: string): Promise<User | null>;
+    findUserByEmail(email: string): Promise<User | null>;
     findUserByPhoneAndRole(phone: string, role: 'customer' | 'driver'): Promise<User | null>;
     findUserByPhoneAny(phone: string): Promise<User | null>;
     findAdminByEmail(email: string): Promise<User | null>;

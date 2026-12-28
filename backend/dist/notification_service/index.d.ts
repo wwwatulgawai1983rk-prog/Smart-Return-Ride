@@ -1,73 +1,79 @@
+export type NotificationPurpose = 'otp' | 'login' | 'booking_request' | 'booking_status' | 'general';
 export interface OtpDispatchPayload {
     phone: string;
     otpCode: string;
-    purpose: 'login' | 'register' | 'verification';
     expiresInMinutes: number;
+    purpose: NotificationPurpose;
 }
 export interface OtpDispatchResult {
     delivered: boolean;
     provider: string;
     messageId?: string;
+    error?: string;
+}
+export interface PushNotificationPayload {
+    userId: string;
+    fcmToken?: string;
+    title: string;
+    body: string;
+    data?: Record<string, string>;
 }
 export interface OtpProvider {
-    readonly name: string;
+    name: string;
     sendOtp(payload: OtpDispatchPayload): Promise<OtpDispatchResult>;
 }
 export declare class DevOtpProvider implements OtpProvider {
-    readonly name = "dev-console-otp";
-    readonly sentLog: Array<OtpDispatchPayload & {
-        sentAt: string;
-    }>;
+    name: string;
+    sendOtp(payload: OtpDispatchPayload): Promise<OtpDispatchResult>;
+}
+export declare class Msg91SmsOtpProvider implements OtpProvider {
+    private readonly authKey;
+    private readonly templateId;
+    private readonly senderId?;
+    name: string;
+    constructor(authKey: string, templateId: string, senderId?: string | undefined);
+    sendOtp(payload: OtpDispatchPayload): Promise<OtpDispatchResult>;
+}
+export declare class TwoFactorSmsOtpProvider implements OtpProvider {
+    private readonly apiKey;
+    name: string;
+    constructor(apiKey: string);
     sendOtp(payload: OtpDispatchPayload): Promise<OtpDispatchResult>;
 }
 export declare class WebhookSmsOtpProvider implements OtpProvider {
     private readonly gatewayUrl;
     private readonly apiKey;
-    readonly name = "sms-gateway-webhook";
+    name: string;
     constructor(gatewayUrl: string, apiKey: string);
     sendOtp(payload: OtpDispatchPayload): Promise<OtpDispatchResult>;
 }
-export interface PushMessagePayload {
-    fcmToken: string;
-    title: string;
-    body: string;
-    data?: Record<string, string>;
-}
-export interface PushDeliveryResult {
-    delivered: boolean;
-    provider: 'fcm' | 'dev-fallback';
-    messageId?: string;
-    error?: string;
-}
 export declare class FcmPushService {
-    private readonly serverKey;
-    private readonly nodeEnv;
-    readonly devLog: Array<PushMessagePayload & {
-        sentAt: string;
-    }>;
-    constructor(options?: {
+    private readonly fcmServerKey?;
+    constructor(fcmServerKey?: string | {
         serverKey?: string;
         nodeEnv?: string;
-    });
+    } | undefined);
     get isConfigured(): boolean;
-    sendPush(payload: PushMessagePayload): Promise<PushDeliveryResult>;
-}
-export interface WhatsAppNotificationPayload {
-    phone: string;
-    templateName: string;
-    variables: Record<string, string>;
-}
-export declare class WhatsAppWebhookAdapter {
-    private readonly webhookUrl;
-    private readonly authToken;
-    constructor(options?: {
-        webhookUrl?: string;
-        authToken?: string;
-    });
-    get isEnabled(): boolean;
-    sendTemplate(payload: WhatsAppNotificationPayload): Promise<{
-        sent: boolean;
-        skipped?: boolean;
+    sendPushNotification(payload: PushNotificationPayload): Promise<{
+        delivered: boolean;
+        provider: string;
+        error?: string;
+    }>;
+    sendPush(payload: PushNotificationPayload): Promise<{
+        delivered: boolean;
+        provider: string;
+        error?: string;
     }>;
 }
-export declare function createOtpProvider(): OtpProvider;
+export declare class WhatsAppWebhookAdapter {
+    private readonly options?;
+    private readonly token?;
+    constructor(options?: string | {
+        webhookUrl?: string;
+        authToken?: string;
+    } | undefined, token?: string | undefined);
+    sendTemplateMessage(phone: string, templateName: string, parameters: string[]): Promise<{
+        delivered: boolean;
+        error?: string;
+    }>;
+}

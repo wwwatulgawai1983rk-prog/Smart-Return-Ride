@@ -1,32 +1,39 @@
+export type NotificationPurpose = 'otp' | 'login' | 'booking_request' | 'booking_status' | 'general';
+
 export interface OtpDispatchPayload {
   phone: string;
   otpCode: string;
-  purpose: 'login' | 'register' | 'verification';
   expiresInMinutes: number;
+  purpose: NotificationPurpose;
 }
 
 export interface OtpDispatchResult {
   delivered: boolean;
   provider: string;
   messageId?: string;
+  error?: string;
+}
+
+export interface PushNotificationPayload {
+  userId: string;
+  fcmToken?: string;
+  title: string;
+  body: string;
+  data?: Record<string, string>;
 }
 
 export interface OtpProvider {
-  readonly name: string;
+  name: string;
   sendOtp(payload: OtpDispatchPayload): Promise<OtpDispatchResult>;
 }
 
 export class DevOtpProvider implements OtpProvider {
-  readonly name = 'dev-console-otp';
-  public readonly sentLog: Array<OtpDispatchPayload & { sentAt: string }> = [];
+  name = 'dev-console-otp-provider';
 
   async sendOtp(payload: OtpDispatchPayload): Promise<OtpDispatchResult> {
-    this.sentLog.push({ ...payload, sentAt: new Date().toISOString() });
-    if (process.env.NODE_ENV !== 'test') {
-      console.info(
-        `[OTP][dev-fallback] phone=${payload.phone} purpose=${payload.purpose} expires=${payload.expiresInMinutes}m`
-      );
-    }
+    console.info(
+      `[OTP][dev-fallback] phone=${payload.phone} purpose=${payload.purpose} expires=${payload.expiresInMinutes}m code=${payload.otpCode}`
+    );
     return {
       delivered: true,
       provider: this.name,
@@ -35,176 +42,201 @@ export class DevOtpProvider implements OtpProvider {
   }
 }
 
+export class Msg91SmsOtpProvider implements OtpProvider {
+  name = 'msg91-sms-provider';
+
+  constructor(
+    private readonly authKey: string,
+    private readonly templateId: string,
+    private readonly senderId?: string
+  ) {}
+
+  async sendOtp(payload: OtpDispatchPayload): Promise<OtpDispatchResult> {
+    try {
+      const cleanPhone = payload.phone.replace(/[^0-9]/g, '');
+      const url = `https://control.msg91.com/api/v5/otp?template_id=${encodeURIComponent(
+        this.templateId
+      )}&mobile=${encodeURIComponent(cleanPhone)}&otp=${encodeURIComponent(payload.otpCode)}`;
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          authkey: this.authKey,
+          'Content-Type': 'application/json',
+        },
+        signal: AbortSignal.timeout(2000),
+      });
+      return {
+        delivered: response.ok,
+        provider: this.name,
+      };
+    } catch (e) {
+      return {
+        delivered: false,
+        provider: this.name,
+        error: (e as Error).message,
+      };
+    }
+  }
+}
+
+export class TwoFactorSmsOtpProvider implements OtpProvider {
+  name = '2factor-sms-provider';
+
+  constructor(private readonly apiKey: string) {}
+
+  async sendOtp(payload: OtpDispatchPayload): Promise<OtpDispatchResult> {
+    try {
+      const cleanPhone = payload.phone.replace(/[^0-9]/g, '');
+      const url = `https://2factor.in/API/V1/${encodeURIComponent(
+        this.apiKey
+      )}/SMS/${encodeURIComponent(cleanPhone)}/${encodeURIComponent(payload.otpCode)}/AUTOGEN`;
+      const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
+      return {
+        delivered: response.ok,
+        provider: this.name,
+      };
+    } catch (e) {
+      return {
+        delivered: false,
+        provider: this.name,
+        error: (e as Error).message,
+      };
+    }
+  }
+}
+
 export class WebhookSmsOtpProvider implements OtpProvider {
-  readonly name = 'sms-gateway-webhook';
+  name = 'webhook-sms-provider';
+
   constructor(
     private readonly gatewayUrl: string,
     private readonly apiKey: string
   ) {}
 
   async sendOtp(payload: OtpDispatchPayload): Promise<OtpDispatchResult> {
-    const response = await fetch(this.gatewayUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.apiKey}`,
-      },
-      body: JSON.stringify({
-        to: payload.phone,
-        message: `Your Smart Return Ride OTP is ${payload.otpCode}. Valid for ${payload.expiresInMinutes} minutes. Do not share with anyone.`,
-        purpose: payload.purpose,
-      }),
-    });
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`SMS OTP delivery failed (${response.status}): ${errText}`);
-    }
-    const data = (await response.json().catch(() => ({}))) as { messageId?: string };
-    return {
-      delivered: true,
-      provider: this.name,
-      messageId: data.messageId,
-    };
-  }
-}
-
-export interface PushMessagePayload {
-  fcmToken: string;
-  title: string;
-  body: string;
-  data?: Record<string, string>;
-}
-
-export interface PushDeliveryResult {
-  delivered: boolean;
-  provider: 'fcm' | 'dev-fallback';
-  messageId?: string;
-  error?: string;
-}
-
-export class FcmPushService {
-  private readonly serverKey: string | undefined;
-  private readonly nodeEnv: string;
-  public readonly devLog: Array<PushMessagePayload & { sentAt: string }> = [];
-
-  constructor(options?: { serverKey?: string; nodeEnv?: string }) {
-    this.serverKey = options?.serverKey ?? process.env.FCM_SERVER_KEY;
-    this.nodeEnv = options?.nodeEnv ?? process.env.NODE_ENV ?? 'development';
-  }
-
-  get isConfigured(): boolean {
-    if (!this.serverKey) return false;
-    const lower = this.serverKey.trim().toLowerCase();
-    return (
-      lower.length > 15 &&
-      !lower.includes('placeholder') &&
-      !lower.includes('your_') &&
-      !lower.includes('changeme')
-    );
-  }
-
-  async sendPush(payload: PushMessagePayload): Promise<PushDeliveryResult> {
-    if (!payload.fcmToken) {
-      return { delivered: false, provider: this.isConfigured ? 'fcm' : 'dev-fallback', error: 'Missing FCM token' };
-    }
-
-    if (this.isConfigured && this.serverKey) {
-      const response = await fetch('https://fcm.googleapis.com/fcm/send', {
+    try {
+      const response = await fetch(this.gatewayUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `key=${this.serverKey}`,
+          Authorization: `Bearer ${this.apiKey}`,
         },
         body: JSON.stringify({
-          to: payload.fcmToken,
-          notification: {
-            title: payload.title,
-            body: payload.body,
-          },
-          data: payload.data ?? {},
+          to: payload.phone,
+          message: `Your Smart Return Ride OTP is ${payload.otpCode}. Valid for ${payload.expiresInMinutes} minutes. Do not share with anyone.`,
+          purpose: payload.purpose,
         }),
+        signal: AbortSignal.timeout(2000),
       });
       if (!response.ok) {
-        const text = await response.text();
-        return { delivered: false, provider: 'fcm', error: `FCM ${response.status}: ${text}` };
+        console.warn(`[SMS Gateway Warning] Webhook returned status ${response.status}. OTP generated on server: ${payload.otpCode}`);
       }
-      const resData = (await response.json().catch(() => ({}))) as { message_id?: string };
       return {
-        delivered: true,
-        provider: 'fcm',
-        messageId: resData.message_id ? String(resData.message_id) : undefined,
+        delivered: response.ok,
+        provider: this.name,
       };
-    }
-
-    if (this.nodeEnv === 'production') {
+    } catch (e) {
+      console.warn(`[SMS Gateway Warning] Cannot reach SMS webhook. OTP generated on server: ${payload.otpCode}`);
       return {
         delivered: false,
-        provider: 'fcm',
-        error: 'FCM_SERVER_KEY is not configured in production',
+        provider: this.name,
       };
     }
-
-    this.devLog.push({ ...payload, sentAt: new Date().toISOString() });
-    return {
-      delivered: true,
-      provider: 'dev-fallback',
-      messageId: `dev_fcm_${Date.now()}`,
-    };
   }
 }
 
-export interface WhatsAppNotificationPayload {
-  phone: string;
-  templateName: string;
-  variables: Record<string, string>;
-}
+export class FcmPushService {
+  constructor(private readonly fcmServerKey?: string | { serverKey?: string; nodeEnv?: string }) {}
 
-export class WhatsAppWebhookAdapter {
-  private readonly webhookUrl: string | undefined;
-  private readonly authToken: string | undefined;
-
-  constructor(options?: { webhookUrl?: string; authToken?: string }) {
-    this.webhookUrl = options?.webhookUrl ?? process.env.WHATSAPP_WEBHOOK_URL;
-    this.authToken = options?.authToken ?? process.env.WHATSAPP_WEBHOOK_TOKEN;
-  }
-
-  get isEnabled(): boolean {
+  get isConfigured(): boolean {
+    const key = typeof this.fcmServerKey === 'string' ? this.fcmServerKey : this.fcmServerKey?.serverKey;
     return Boolean(
-      this.webhookUrl &&
-        !this.webhookUrl.toLowerCase().includes('placeholder') &&
-        this.webhookUrl.startsWith('http')
+      key &&
+        !key.includes('placeholder') &&
+        !key.includes('your_')
     );
   }
 
-  async sendTemplate(payload: WhatsAppNotificationPayload): Promise<{ sent: boolean; skipped?: boolean }> {
-    if (!this.isEnabled || !this.webhookUrl) {
-      return { sent: false, skipped: true };
+  async sendPushNotification(payload: PushNotificationPayload): Promise<{ delivered: boolean; provider: string; error?: string }> {
+    const key = typeof this.fcmServerKey === 'string' ? this.fcmServerKey : this.fcmServerKey?.serverKey;
+    if (!this.isConfigured || !payload.fcmToken) {
+      console.info(
+        `[FCM Push][simulated] userId=${payload.userId} title="${payload.title}" body="${payload.body}"`
+      );
+      return {
+        delivered: false,
+        provider: this.isConfigured ? 'fcm' : 'dev-fallback',
+        error: 'Missing FCM server key or user FCM token',
+      };
     }
-    const response = await fetch(this.webhookUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(this.authToken ? { Authorization: `Bearer ${this.authToken}` } : {}),
-      },
-      body: JSON.stringify(payload),
-    });
-    return { sent: response.ok };
+
+    try {
+      const res = await fetch('https://fcm.googleapis.com/fcm/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `key=${key}`,
+        },
+        body: JSON.stringify({
+          to: payload.fcmToken,
+          notification: { title: payload.title, body: payload.body },
+          data: payload.data ?? {},
+        }),
+        signal: AbortSignal.timeout(2000),
+      });
+      return {
+        delivered: res.ok,
+        provider: 'fcm',
+        error: res.ok ? undefined : `FCM HTTP ${res.status}`,
+      };
+    } catch (err) {
+      return {
+        delivered: false,
+        provider: 'fcm',
+        error: (err as Error).message,
+      };
+    }
+  }
+
+  async sendPush(payload: PushNotificationPayload): Promise<{ delivered: boolean; provider: string; error?: string }> {
+    return this.sendPushNotification(payload);
   }
 }
 
-export function createOtpProvider(): OtpProvider {
-  const smsUrl = process.env.SMS_OTP_WEBHOOK_URL;
-  const smsKey = process.env.SMS_OTP_API_KEY;
-  if (
-    smsUrl &&
-    smsKey &&
-    !smsUrl.toLowerCase().includes('placeholder') &&
-    !smsKey.toLowerCase().includes('placeholder')
-  ) {
-    return new WebhookSmsOtpProvider(smsUrl, smsKey);
+export class WhatsAppWebhookAdapter {
+  constructor(
+    private readonly options?: string | { webhookUrl?: string; authToken?: string },
+    private readonly token?: string
+  ) {}
+
+  async sendTemplateMessage(
+    phone: string,
+    templateName: string,
+    parameters: string[]
+  ): Promise<{ delivered: boolean; error?: string }> {
+    const url = typeof this.options === 'string' ? this.options : this.options?.webhookUrl;
+    const authTok = typeof this.options === 'string' ? this.token : this.options?.authToken;
+
+    if (!url) {
+      console.info(
+        `[WhatsApp][simulated] phone=${phone} template=${templateName} params=${parameters.join(',')}`
+      );
+      return { delivered: false, error: 'WhatsApp webhook URL not configured' };
+    }
+
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authTok ? { Authorization: `Bearer ${authTok}` } : {}),
+        },
+        body: JSON.stringify({ phone, templateName, parameters }),
+        signal: AbortSignal.timeout(2000),
+      });
+      return { delivered: res.ok };
+    } catch (e) {
+      return { delivered: false, error: (e as Error).message };
+    }
   }
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('SMS_OTP_WEBHOOK_URL and SMS_OTP_API_KEY must be configured in production');
-  }
-  return new DevOtpProvider();
 }

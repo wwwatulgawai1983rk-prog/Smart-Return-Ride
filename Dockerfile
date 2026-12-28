@@ -1,24 +1,17 @@
-# Multi-stage production Dockerfile for Smart Return Ride Backend (Node.js + TypeScript + Express + WS)
-# Build context from repo root: docker build -t smart-return-ride-backend .
-
+# Multi-stage production Dockerfile for Smart Return Ride Monorepo (Backend + Sibling Modules)
 FROM node:22-alpine AS builder
 
 WORKDIR /app
 
-# Install build dependencies if native modules are present
+# Install build dependencies
 RUN apk add --no-cache python3 make g++
 
-COPY backend/package*.json ./
+# Copy entire repository root into /app so tsconfig.json rootDir ".." resolves correctly
+COPY . .
+
+# Build backend
+WORKDIR /app/backend
 RUN npm ci
-
-COPY backend/tsconfig.json ./
-COPY backend/src ./src
-
-# Copy optional sibling modules if imported/bundled by backend
-COPY google_maps /google_maps
-COPY payment_integration /payment_integration
-COPY notification_service /notification_service
-
 RUN npm run build
 
 # Prune devDependencies for minimal runtime image
@@ -36,12 +29,12 @@ ENV PORT=4000
 
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
-COPY --from=builder /app/package*.json ./
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /google_maps /google_maps
-COPY --from=builder /payment_integration /payment_integration
-COPY --from=builder /notification_service /notification_service
+COPY --from=builder /app/backend/package*.json ./
+COPY --from=builder /app/backend/node_modules ./node_modules
+COPY --from=builder /app/backend/dist ./dist
+COPY --from=builder /app/google_maps ./google_maps
+COPY --from=builder /app/payment_integration ./payment_integration
+COPY --from=builder /app/notification_service ./notification_service
 
 RUN mkdir -p /app/uploads /app/logs && chown -R appuser:appgroup /app
 

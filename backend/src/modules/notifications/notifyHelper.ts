@@ -64,6 +64,7 @@ export async function notifyUser(input: {
   const user = await repo.findUserById(input.userId);
   if (user?.fcm_token) {
     await fcmService.sendPush({
+      userId: input.userId,
       fcmToken: user.fcm_token,
       title: input.title,
       body: input.body,
