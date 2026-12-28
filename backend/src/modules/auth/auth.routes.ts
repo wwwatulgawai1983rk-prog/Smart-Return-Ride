@@ -248,6 +248,25 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
   }
 });
 
+const forgotPasswordSchema = z.object({
+  identifier: z.string().min(3),
+});
+
+authRouter.post('/forgot-password', validateBody(forgotPasswordSchema), async (req, res, next) => {
+  try {
+    sendSuccess(
+      res,
+      {
+        message:
+          'For password recovery, please contact 24/7 customer support hotline at +91 9284790415 or email support@smartreturnride.in.',
+      },
+      'Password recovery info sent'
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
 const refreshSchema = z.object({ refresh_token: z.string().min(10) });
 
 authRouter.post('/refresh', validateBody(refreshSchema), async (req, res, next) => {

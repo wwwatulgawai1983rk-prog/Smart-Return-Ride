@@ -24,11 +24,6 @@ export function createOtpProvider(): OtpProvider {
   if (smsUrl && smsKey && !isPlaceholder(smsUrl) && !isPlaceholder(smsKey)) {
     return new WebhookSmsOtpProvider(smsUrl, smsKey);
   }
-  if (ENV.NODE_ENV === 'production') {
-    throw new Error(
-      'SMS_OTP_WEBHOOK_URL and SMS_OTP_API_KEY must be configured in production'
-    );
-  }
   return new DevOtpProvider();
 }
 
