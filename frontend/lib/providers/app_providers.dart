@@ -121,18 +121,19 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<bool> verifyOtp({
-    required String phone,
-    required String otp,
-    String? fullName,
+  Future<bool> registerWithPassword({
+    required String fullName,
+    required String identifier,
+    required String password,
+    required String role,
   }) async {
     state = AuthState(loading: true, initialized: true);
     try {
-      final data = await _api.post('/auth/otp/verify', body: {
-        'phone': phone,
-        'role': 'customer',
-        'otp': otp,
-        if (fullName != null && fullName.trim().isNotEmpty) 'full_name': fullName.trim(),
+      final data = await _api.post('/auth/register', body: {
+        'full_name': fullName,
+        'identifier': identifier,
+        'password': password,
+        'role': role,
       }) as Map<String, dynamic>;
 
       final access = data['access_token'].toString();
@@ -150,16 +151,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<bool> signInWithGoogle() async {
+  Future<bool> loginWithPassword({
+    required String identifier,
+    required String password,
+    required String role,
+  }) async {
     state = AuthState(loading: true, initialized: true);
     try {
-      final fbAuth = FirebaseAuthService();
-      final creds = await fbAuth.signInWithGoogle();
-      final idToken = await creds?.user?.getIdToken();
-
-      final data = await _api.post('/auth/google', body: {
-        'id_token': idToken ?? 'google_id_token_demo',
-        'role': 'customer',
+      final data = await _api.post('/auth/login', body: {
+        'identifier': identifier,
+        'password': password,
+        'role': role,
       }) as Map<String, dynamic>;
 
       final access = data['access_token'].toString();

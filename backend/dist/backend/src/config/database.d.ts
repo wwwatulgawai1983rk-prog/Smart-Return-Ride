@@ -5,3 +5,4 @@ export declare function getClient(): Promise<PoolClient>;
 export declare function withTransaction<T>(callback: (client: PoolClient) => Promise<T>): Promise<T>;
 export declare function closePool(): Promise<void>;
 export declare function testConnection(): Promise<boolean>;
+export declare function runAutoMigrations(): Promise<void>;

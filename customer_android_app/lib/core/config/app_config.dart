@@ -4,7 +4,7 @@
 class AppConfig {
   AppConfig._();
 
-  static const String appName = 'Smart Return Ride';
+  static const String appName = 'Empty Return';
 
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',

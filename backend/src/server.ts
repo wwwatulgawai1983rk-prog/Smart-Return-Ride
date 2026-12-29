@@ -1,12 +1,15 @@
 import http from 'http';
 import { createApp } from './app';
-import { closePool } from './config/database';
+import { closePool, runAutoMigrations } from './config/database';
 import { ENV } from './config/env';
 import { repo } from './db/repository';
 import { wsHub } from './ws/wsServer';
 
 async function bootstrap() {
   const mode = await repo.init();
+  if (mode === 'postgres') {
+    await runAutoMigrations();
+  }
   const app = createApp();
   const server = http.createServer(app);
   wsHub.attach(server);

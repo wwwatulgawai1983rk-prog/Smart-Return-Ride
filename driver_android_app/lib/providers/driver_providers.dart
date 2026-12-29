@@ -71,14 +71,49 @@ class DriverAuthNotifier extends StateNotifier<DriverAuthState> {
     }
   }
 
-  Future<bool> verifyOtp({required String phone, required String otp, String? fullName}) async {
+  Future<bool> registerWithPassword({
+    required String fullName,
+    required String identifier,
+    required String password,
+  }) async {
     state = DriverAuthState(loading: true, initialized: true);
     try {
-      final data = await _api.post('/auth/otp/verify', body: {
-        'phone': phone,
+      final data = await _api.post('/auth/register', body: {
+        'full_name': fullName,
+        'identifier': identifier,
+        'password': password,
         'role': 'driver',
-        'otp': otp,
-        if (fullName != null && fullName.trim().isNotEmpty) 'full_name': fullName.trim(),
+      }) as Map<String, dynamic>;
+
+      final access = data['access_token'].toString();
+      await _storage.saveTokens(
+        accessToken: access,
+        refreshToken: data['refresh_token']?.toString(),
+      );
+      _ws.connect(access);
+      final user = data['user'] as Map<String, dynamic>;
+      state = DriverAuthState(
+        user: user,
+        driverProfile: user['driver_profile'] as Map<String, dynamic>?,
+        initialized: true,
+      );
+      return true;
+    } catch (e) {
+      state = DriverAuthState(loading: false, initialized: true, error: e.toString());
+      return false;
+    }
+  }
+
+  Future<bool> loginWithPassword({
+    required String identifier,
+    required String password,
+  }) async {
+    state = DriverAuthState(loading: true, initialized: true);
+    try {
+      final data = await _api.post('/auth/login', body: {
+        'identifier': identifier,
+        'password': password,
+        'role': 'driver',
       }) as Map<String, dynamic>;
 
       final access = data['access_token'].toString();

@@ -25,6 +25,9 @@ class DataRepository {
             console.warn('[Repo] PostgreSQL unreachable in development — using seeded in-memory store');
             this.useMemory = true;
         }
+        else {
+            await (0, database_1.runAutoMigrations)();
+        }
         this.initialized = true;
         return this.useMemory ? 'memory' : 'postgres';
     }

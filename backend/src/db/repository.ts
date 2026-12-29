@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { query, testConnection, withTransaction } from '../config/database';
+import { query, testConnection, runAutoMigrations, withTransaction } from '../config/database';
 import { ENV } from '../config/env';
 import { AppError } from '../common/http';
 import {
@@ -45,6 +45,8 @@ class DataRepository {
       }
       console.warn('[Repo] PostgreSQL unreachable in development — using seeded in-memory store');
       this.useMemory = true;
+    } else {
+      await runAutoMigrations();
     }
     this.initialized = true;
     return this.useMemory ? 'memory' : 'postgres';

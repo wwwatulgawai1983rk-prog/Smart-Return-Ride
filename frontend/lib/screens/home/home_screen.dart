@@ -84,6 +84,48 @@ class _HomeDashboardTab extends StatelessWidget {
             ),
             const SizedBox(height: 14),
 
+            // 24/7 Customer Support Hotline Bar
+            Consumer(
+              builder: (ctx, ref, _) => Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.support_agent_rounded, color: Color(0xFF0052CC), size: 22),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('24/7 Customer Support Helpline', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.grey)),
+                          Text('+91 9284790415', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0052CC))),
+                        ],
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () => ref.read(phoneLauncherProvider).callNumber('+919284790415'),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(color: const Color(0xFF0052CC), borderRadius: BorderRadius.circular(8)),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.call, size: 14, color: Colors.white),
+                            SizedBox(width: 4),
+                            Text('CALL', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
             // Stay Safe with Smart Return Banner
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),

@@ -11,6 +11,9 @@ const repository_1 = require("./db/repository");
 const wsServer_1 = require("./ws/wsServer");
 async function bootstrap() {
     const mode = await repository_1.repo.init();
+    if (mode === 'postgres') {
+        await (0, database_1.runAutoMigrations)();
+    }
     const app = (0, app_1.createApp)();
     const server = http_1.default.createServer(app);
     wsServer_1.wsHub.attach(server);

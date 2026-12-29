@@ -6,6 +6,7 @@ exports.getClient = getClient;
 exports.withTransaction = withTransaction;
 exports.closePool = closePool;
 exports.testConnection = testConnection;
+exports.runAutoMigrations = runAutoMigrations;
 const pg_1 = require("pg");
 const env_1 = require("./env");
 let pool = null;
@@ -21,9 +22,12 @@ function getPool() {
         pool.on('error', (err) => {
             console.error('[DB] Unexpected pool error:', err.message);
         });
-        pool.on('connect', () => {
-            if (env_1.ENV.NODE_ENV !== 'production') {
-                console.debug('[DB] New connection established');
+        pool.on('connect', async (client) => {
+            try {
+                await client.query('SET search_path TO public;');
+            }
+            catch (err) {
+                console.error('[DB] Failed to set search_path:', err.message);
             }
         });
     }
@@ -38,7 +42,9 @@ async function query(text, params) {
     return result;
 }
 async function getClient() {
-    return getPool().connect();
+    const client = await getPool().connect();
+    await client.query('SET search_path TO public;');
+    return client;
 }
 async function withTransaction(callback) {
     const client = await getClient();
@@ -64,13 +70,87 @@ async function closePool() {
 }
 async function testConnection() {
     try {
-        const result = await query('SELECT NOW() AS now');
-        console.info('[DB] Connection OK:', result.rows[0]?.now);
+        await query('SET search_path TO public;');
+        const result = await query('SELECT NOW() AS now, current_database(), current_schema()');
+        console.info('[DB] Connection OK:', result.rows[0]);
         return true;
     }
     catch (err) {
         console.error('[DB] Connection failed:', err.message);
         return false;
+    }
+}
+async function runAutoMigrations() {
+    try {
+        await query('SET search_path TO public;');
+        await query(`CREATE EXTENSION IF NOT EXISTS "uuid-ossp";`);
+        await query(`CREATE EXTENSION IF NOT EXISTS "pgcrypto";`);
+        await query(`
+      CREATE TABLE IF NOT EXISTS public.users (
+        id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        role               VARCHAR(20) NOT NULL CHECK (role IN ('customer', 'driver', 'admin')),
+        full_name          VARCHAR(120) NOT NULL,
+        phone              VARCHAR(20) UNIQUE,
+        email              VARCHAR(180) UNIQUE,
+        password_hash      TEXT,
+        avatar_url         TEXT,
+        preferred_language VARCHAR(5) NOT NULL DEFAULT 'en' CHECK (preferred_language IN ('en', 'hi', 'mr')),
+        is_blocked         BOOLEAN NOT NULL DEFAULT FALSE,
+        block_reason       TEXT,
+        fcm_token          TEXT,
+        last_login_at      TIMESTAMPTZ,
+        created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+        await query(`
+      CREATE TABLE IF NOT EXISTS public.refresh_tokens (
+        id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id      UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+        token_hash   TEXT NOT NULL UNIQUE,
+        expires_at   TIMESTAMPTZ NOT NULL,
+        revoked_at   TIMESTAMPTZ,
+        created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+        await query(`
+      CREATE TABLE IF NOT EXISTS public.otp_verifications (
+        id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        phone        VARCHAR(20) NOT NULL,
+        role         VARCHAR(20) NOT NULL CHECK (role IN ('customer', 'driver')),
+        otp_hash     TEXT NOT NULL,
+        attempts     INT NOT NULL DEFAULT 0,
+        expires_at   TIMESTAMPTZ NOT NULL,
+        verified_at  TIMESTAMPTZ,
+        ip_address   VARCHAR(64),
+        created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+        await query(`
+      CREATE TABLE IF NOT EXISTS public.driver_profiles (
+        id                     UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id                UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE UNIQUE,
+        kyc_status             VARCHAR(30) NOT NULL DEFAULT 'pending' CHECK (kyc_status IN ('pending', 'verified', 'rejected')),
+        kyc_rejection_reason   TEXT,
+        verified_by            UUID REFERENCES public.users(id),
+        verified_at            TIMESTAMPTZ,
+        driving_licence_number VARCHAR(50),
+        driving_licence_url    TEXT,
+        aadhaar_last4          VARCHAR(4),
+        rating_avg             NUMERIC(3,2) NOT NULL DEFAULT 5.0,
+        total_ratings          INT NOT NULL DEFAULT 0,
+        total_trips            INT NOT NULL DEFAULT 0,
+        total_earnings_inr     NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+        is_available           BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+        console.info('[DB] Auto-migrations verified successfully in public schema.');
+    }
+    catch (err) {
+        console.error('[DB] Auto-migration error:', err.message);
+        throw err;
     }
 }
 //# sourceMappingURL=database.js.map

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:geolocator/geolocator.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/srr_models.dart';
 import '../../providers/app_providers.dart';
@@ -19,12 +20,27 @@ class _LiveTrackingScreenState extends ConsumerState<LiveTrackingScreen> {
   int? _etaMins;
   double? _remainingKm;
   bool _isSharing = false;
+  bool _hasPermission = false;
   Timer? _pollTimer;
   StreamSubscription? _wsSub;
 
   @override
   void initState() {
     super.initState();
+    _checkPermissionAndInit();
+  }
+
+  Future<void> _checkPermissionAndInit() async {
+    LocationPermission perm = await Geolocator.checkPermission();
+    if (perm == LocationPermission.denied) {
+      perm = await Geolocator.requestPermission();
+    }
+    if (mounted) {
+      setState(() {
+        _hasPermission = perm == LocationPermission.whileInUse || perm == LocationPermission.always;
+      });
+    }
+
     final ws = ref.read(wsClientProvider);
     ws.subscribeBookingTracking(widget.booking.id);
     _wsSub = ws.events.listen((event) {
