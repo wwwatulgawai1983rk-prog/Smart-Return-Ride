@@ -16,19 +16,20 @@ class ApiException implements Exception {
 class ApiClient {
   final SecureStorageService _storage;
   late final Dio _dio;
-  static const String fallbackLocalWifiUrl =
-      'https://smart-return-ride-backend.onrender.com/api/v1';
 
   ApiClient(this._storage) {
+    final baseUri = Uri.tryParse(AppConfig.apiBaseUrl);
+    final isLocalTunnel = baseUri?.host.endsWith('.loca.lt') ?? false;
+
     _dio = Dio(
       BaseOptions(
         baseUrl: AppConfig.apiBaseUrl,
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 15),
+        connectTimeout: AppConfig.apiTimeout,
+        receiveTimeout: AppConfig.apiTimeout,
+        sendTimeout: AppConfig.apiTimeout,
         headers: {
           'Content-Type': 'application/json',
-          'bypass-tunnel-reminder': 'true',
-          'Bypass-Tunnel-Reminder': 'true',
+          if (isLocalTunnel) 'bypass-tunnel-reminder': 'true',
         },
       ),
     );
@@ -63,7 +64,13 @@ class ApiClient {
     final refreshToken = await _storage.getRefreshToken();
     if (refreshToken == null || refreshToken.isEmpty) return false;
     try {
-      final res = await Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl)).post(
+      final res = await Dio(
+        BaseOptions(
+          baseUrl: AppConfig.apiBaseUrl,
+          connectTimeout: AppConfig.apiTimeout,
+          receiveTimeout: AppConfig.apiTimeout,
+        ),
+      ).post(
         '/auth/refresh',
         data: {'refresh_token': refreshToken},
       );
@@ -84,18 +91,6 @@ class ApiClient {
       final res = await _dio.get(path, queryParameters: query);
       return res.data['data'];
     } on DioException catch (e) {
-      if (_isTimeoutOrNetworkError(e)) {
-        try {
-          final fallbackDio = Dio(BaseOptions(
-            baseUrl: fallbackLocalWifiUrl,
-            connectTimeout: const Duration(seconds: 5),
-            receiveTimeout: const Duration(seconds: 5),
-            headers: {'Content-Type': 'application/json'},
-          ));
-          final res = await fallbackDio.get(path, queryParameters: query);
-          return res.data['data'];
-        } catch (_) {}
-      }
       throw _mapError(e);
     }
   }
@@ -105,18 +100,6 @@ class ApiClient {
       final res = await _dio.post(path, data: body ?? {});
       return res.data['data'];
     } on DioException catch (e) {
-      if (_isTimeoutOrNetworkError(e)) {
-        try {
-          final fallbackDio = Dio(BaseOptions(
-            baseUrl: fallbackLocalWifiUrl,
-            connectTimeout: const Duration(seconds: 5),
-            receiveTimeout: const Duration(seconds: 5),
-            headers: {'Content-Type': 'application/json'},
-          ));
-          final res = await fallbackDio.post(path, data: body ?? {});
-          return res.data['data'];
-        } catch (_) {}
-      }
       throw _mapError(e);
     }
   }
@@ -139,17 +122,8 @@ class ApiClient {
     }
   }
 
-  bool _isTimeoutOrNetworkError(DioException e) {
-    return e.type == DioExceptionType.connectionTimeout ||
-        e.type == DioExceptionType.receiveTimeout ||
-        e.type == DioExceptionType.sendTimeout ||
-        e.type == DioExceptionType.connectionError ||
-        e.response?.statusCode == 408 ||
-        e.response?.statusCode == 503 ||
-        e.response?.statusCode == 502;
-  }
-
   ApiException _mapError(DioException e) {
+    final status = e.response?.statusCode;
     final data = e.response?.data;
     if (data is Map<String, dynamic>) {
       final err = data['error'] as Map<String, dynamic>?;
@@ -157,37 +131,52 @@ class ApiClient {
         return ApiException(
           err['message']?.toString() ?? 'Request failed',
           code: err['code']?.toString() ?? 'API_ERROR',
-          statusCode: e.response?.statusCode,
+          statusCode: status,
         );
       }
     }
-    final status = e.response?.statusCode;
-    if (status == 408) {
+
+    if (e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.sendTimeout ||
+        status == 408) {
       return ApiException(
-        'Please check your internet connection.',
+        'Request timed out. Please check your internet connection and try again.',
         code: 'REQUEST_TIMEOUT',
         statusCode: status,
       );
     }
-    if (status == 503 || status == 502 || status == 504) {
+    if (e.type == DioExceptionType.connectionError) {
       return ApiException(
-        'Our server is temporarily unavailable. Please try again shortly.',
-        code: 'SERVICE_UNAVAILABLE',
-        statusCode: status,
-      );
-    }
-    if (e.type == DioExceptionType.connectionTimeout ||
-        e.type == DioExceptionType.receiveTimeout ||
-        e.type == DioExceptionType.connectionError) {
-      return ApiException(
-        'Please check your internet connection.',
+        'Unable to reach the server. Please check your internet connection.',
         code: 'NETWORK_ERROR',
         statusCode: status,
       );
     }
-    return ApiException(
-      'Unable to complete request (HTTP ${status ?? 'error'}). Please try again.',
-      statusCode: status,
-    );
+    switch (status) {
+      case 400:
+        return ApiException('Invalid request. Please check your details and try again.',
+            code: 'BAD_REQUEST', statusCode: status);
+      case 401:
+      case 403:
+        return ApiException('Authentication required or access denied.',
+            code: 'AUTH_ERROR', statusCode: status);
+      case 404:
+        return ApiException('API endpoint not found on server.',
+            code: 'NOT_FOUND', statusCode: status);
+      case 429:
+        return ApiException('Too many requests. Please wait a moment and try again.',
+            code: 'RATE_LIMITED', statusCode: status);
+      case 502:
+      case 503:
+      case 504:
+        return ApiException('Our server is temporarily unavailable. Please try again shortly.',
+            code: 'SERVICE_UNAVAILABLE', statusCode: status);
+      default:
+        return ApiException(
+          'Unable to complete request (HTTP ${status ?? 'error'}). Please try again.',
+          statusCode: status,
+        );
+    }
   }
 }

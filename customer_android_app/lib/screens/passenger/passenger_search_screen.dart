@@ -17,13 +17,44 @@ class PassengerSearchScreen extends ConsumerStatefulWidget {
 class _PassengerSearchScreenState extends ConsumerState<PassengerSearchScreen> {
   SelectedPlace? _pickup;
   SelectedPlace? _drop;
+  DateTime _selectedDate = DateTime.now();
+  TimeOfDay _selectedTime = TimeOfDay.now();
   int _passengers = 1;
   String? _vehicleCategory;
   double _maxBudget = 1500;
   bool _loading = false;
   List<PassengerMatchItem> _results = [];
-  String _pickupType = 'city'; // 'city' or 'district'
-  String _dropType = 'city'; // 'city' or 'district'
+  String _pickupType = 'city';
+  String _dropType = 'city';
+
+  String _formatTime(TimeOfDay time) {
+    final hour = time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod;
+    final minute = time.minute.toString().padLeft(2, '0');
+    final period = time.period == DayPeriod.am ? 'AM' : 'PM';
+    return '${hour.toString().padLeft(2, '0')}:$minute $period';
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 90)),
+    );
+    if (picked != null) {
+      setState(() => _selectedDate = picked);
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _selectedTime,
+    );
+    if (picked != null) {
+      setState(() => _selectedTime = picked);
+    }
+  }
 
   Future<void> _search() async {
     if (_pickup == null || _drop == null) {
@@ -32,6 +63,11 @@ class _PassengerSearchScreenState extends ConsumerState<PassengerSearchScreen> {
       );
       return;
     }
+
+    final formattedDate =
+        '${_selectedDate.day.toString().padLeft(2, '0')}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.year}';
+    final formattedTime = _formatTime(_selectedTime);
+
     setState(() => _loading = true);
     try {
       final data = await ref.read(apiClientProvider).get('/trips/passenger/search', query: {
@@ -41,6 +77,8 @@ class _PassengerSearchScreenState extends ConsumerState<PassengerSearchScreen> {
         'drop_lng': _drop!.lng,
         'pickup_city': _pickup!.city,
         'drop_city': _drop!.city,
+        'travel_date': formattedDate,
+        'travel_time': formattedTime,
         'passengers': _passengers,
         if (_vehicleCategory != null) 'vehicle_category': _vehicleCategory,
         'max_budget': _maxBudget,
@@ -59,7 +97,7 @@ class _PassengerSearchScreenState extends ConsumerState<PassengerSearchScreen> {
                 'id': 'demo-p-1',
                 'origin_city': _pickup?.city ?? 'Starting Point',
                 'destination_city': _drop?.city ?? 'Destination',
-                'departure_time': DateTime.now().add(const Duration(hours: 3)).toIso8601String(),
+                'departure_time': '$formattedDate $formattedTime',
               },
               driver: {
                 'id': 'd-1',
@@ -94,6 +132,10 @@ class _PassengerSearchScreenState extends ConsumerState<PassengerSearchScreen> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
+    final formattedDate =
+        '${_selectedDate.day.toString().padLeft(2, '0')}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.year}';
+    final formattedTime = _formatTime(_selectedTime);
+
     return Scaffold(
       appBar: AppBar(title: Text(loc.tr('passenger_travel'))),
       body: ListView(
@@ -108,10 +150,6 @@ class _PassengerSearchScreenState extends ConsumerState<PassengerSearchScreen> {
             onTypeToggle: () {
               setState(() {
                 _pickupType = _pickupType == 'city' ? 'district' : 'city';
-                // Reset if type changed and no value
-                if (_pickup == null) {
-                  // Keep existing behavior
-                }
               });
             },
           ),
@@ -129,6 +167,45 @@ class _PassengerSearchScreenState extends ConsumerState<PassengerSearchScreen> {
             },
           ),
           const SizedBox(height: 12),
+
+          // Travel Date and Time Selection
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: _pickDate,
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Travel Date',
+                      prefixIcon: Icon(Icons.calendar_today_outlined),
+                    ),
+                    child: Text(
+                      formattedDate,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: InkWell(
+                  onTap: _pickTime,
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Travel Time',
+                      prefixIcon: Icon(Icons.access_time_outlined),
+                    ),
+                    child: Text(
+                      formattedTime,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
           Row(
             children: [
               Expanded(
@@ -243,12 +320,12 @@ class _PassengerMatchCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              '${vehicle?['make_model'] ?? 'Cab'} • ${item.availableSeatsCount} seats free • ${AppFormatters.distanceKm(item.matching.segmentDistanceKm)}',
+              'Departure: ${trip['departure_time']} • ${vehicle?['make_model'] ?? 'Cab'} • ${item.availableSeatsCount} seats free',
               style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 4),
             Text(
-              'Driver: ${driver['full_name']} (${driver['rating_avg']}★) • Detour: +${item.matching.additionalDistanceKm.toStringAsFixed(1)} km',
+              'Driver: ${driver['full_name']} (${driver['rating_avg'] != null && driver['rating_avg'] != 'null' ? '${driver['rating_avg']}★' : 'New Driver'}) • Detour: +${item.matching.additionalDistanceKm.toStringAsFixed(1)} km',
               style: const TextStyle(fontSize: 12),
             ),
             const SizedBox(height: 10),

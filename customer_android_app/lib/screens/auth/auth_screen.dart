@@ -17,9 +17,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _confirmPasswordCtrl = TextEditingController();
-  String _selectedRole = 'customer'; // 'customer' or 'driver'
+  final String _selectedRole = 'customer'; // Strictly Customer for Customer App
   bool _acceptTerms = false;
   bool _obscurePass = true;
+
+  @override
+  void initState() {
+    super.initState();
+    // Ensure any stale token is cleared when opening customer auth
+    Future.microtask(() => ref.read(authProvider.notifier).logout());
+  }
 
   Future<void> _submitAuth() async {
     final identifier = _identifierCtrl.text.trim();
@@ -71,7 +78,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
     final loc = AppLocalizations.of(context);
-    final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -113,7 +119,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'Passenger & Goods Transportation • Empty Return Matching',
+                      'Customer Portal • Passenger & Goods Transport',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12, fontWeight: FontWeight.w500),
                     ),
@@ -194,30 +200,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   ),
                   child: Text(auth.error!, style: TextStyle(color: Colors.red.shade800, fontSize: 13)),
                 ),
-
-              // Role Selection
-              Row(
-                children: [
-                  const Text('Select Role:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                  const SizedBox(width: 12),
-                  ChoiceChip(
-                    label: const Text('Customer'),
-                    selected: _selectedRole == 'customer',
-                    selectedColor: const Color(0xFFFF6B00),
-                    labelStyle: TextStyle(color: _selectedRole == 'customer' ? Colors.white : Colors.black87),
-                    onSelected: (s) => setState(() => _selectedRole = 'customer'),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('Driver Partner'),
-                    selected: _selectedRole == 'driver',
-                    selectedColor: const Color(0xFF0052CC),
-                    labelStyle: TextStyle(color: _selectedRole == 'driver' ? Colors.white : Colors.black87),
-                    onSelected: (s) => setState(() => _selectedRole = 'driver'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
 
               if (_isRegister) ...[
                 TextField(
@@ -312,13 +294,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 style: FilledButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  backgroundColor: _selectedRole == 'customer' ? const Color(0xFFFF6B00) : const Color(0xFF0052CC),
+                  backgroundColor: const Color(0xFFFF6B00),
                 ),
                 onPressed: auth.loading ? null : _submitAuth,
                 child: auth.loading
                     ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : Text(
-                        _isRegister ? 'Register Account' : 'Sign In',
+                        _isRegister ? 'Register Customer Account' : 'Customer Sign In',
                         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                       ),
               ),

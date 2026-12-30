@@ -25,7 +25,9 @@ if (flutterVersionName == null) {
 
 def mapsApiKey = localProperties.getProperty('MAPS_API_KEY')
 if (mapsApiKey == null || mapsApiKey.trim().isEmpty()) {
-    mapsApiKey = System.getenv('GOOGLE_MAPS_ANDROID_API_KEY') ?: 'MAPS_API_KEY_NOT_SET'
+    mapsApiKey = System.getenv('GOOGLE_MAPS_ANDROID_API_KEY')
+            ?: System.getenv('GOOGLE_MAPS_API_KEY')
+            ?: 'MAPS_API_KEY_NOT_SET'
 }
 
 android {

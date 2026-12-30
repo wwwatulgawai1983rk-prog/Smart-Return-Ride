@@ -6,7 +6,6 @@ import '../../core/utils/formatters.dart';
 import '../../models/srr_models.dart';
 import '../../providers/app_providers.dart';
 import '../bookings/booking_detail_screen.dart';
-import '../driver/driver_dashboard_screen.dart';
 import '../empty_return/empty_return_hub_screen.dart';
 import '../goods/goods_search_screen.dart';
 import '../passenger/passenger_search_screen.dart';
@@ -57,8 +56,6 @@ class _HomeDashboardTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-
     return Container(
       color: const Color(0xFFF8FAFC),
       child: SafeArea(
@@ -71,7 +68,7 @@ class _HomeDashboardTab extends StatelessWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Smart Return Ride', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
+                    const Text('Smart Return Ride Customer', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
                     Text('PAN India Transport & Empty Return Network', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
                   ],
                 ),
@@ -155,7 +152,7 @@ class _HomeDashboardTab extends StatelessWidget {
             ),
             const SizedBox(height: 16),
 
-            // OPTION 1: CUSTOMER
+            // OPTION 1: CUSTOMER BOOKING PORTAL
             _PorterOptionCard(
               optionTag: 'OPTION 1: CUSTOMER',
               title: 'Customer Booking Portal',
@@ -200,21 +197,22 @@ class _HomeDashboardTab extends StatelessWidget {
             ),
             const SizedBox(height: 16),
 
-            // OPTION 2: DRIVER
+            // OPTION 2: PLAN YOUR TRAVEL / PUBLISH TRAVEL REQUEST
             _PorterOptionCard(
-              optionTag: 'OPTION 2: DRIVER',
-              title: 'Driver Registration & Partner Portal',
-              subtitle: 'Register vehicle, post empty return rides, and accept customer booking requests.',
-              buttonText: 'DRIVER LOGIN / DASHBOARD',
-              headerColor: const Color(0xFF0052CC),
-              icon: Icons.time_to_leave_rounded,
+              optionTag: 'OPTION 2: TRAVEL PLANNING',
+              title: 'Plan Your Travel & Publish Request',
+              subtitle: 'Publish your planned travel schedule to receive custom competitive offers from verified drivers across India.',
+              buttonText: 'PUBLISH TRAVEL REQUEST',
+              headerColor: const Color(0xFF7C3AED),
+              icon: Icons.calendar_month_rounded,
               onTap: () {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const DriverDashboardScreen()));
+                // Navigate to Passenger search with request publishing tab or dedicated travel request screen
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const PassengerSearchScreen()));
               },
             ),
             const SizedBox(height: 16),
 
-            // OPTION 3: EMPTY RETURN
+            // OPTION 3: EMPTY RETURN MARKETPLACE
             _PorterOptionCard(
               optionTag: 'OPTION 3: EMPTY RETURN',
               title: 'Empty Return Marketplace',
