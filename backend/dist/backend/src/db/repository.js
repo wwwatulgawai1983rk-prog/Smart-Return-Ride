@@ -52,6 +52,13 @@ class DataRepository {
         const res = await (0, database_1.query)('SELECT * FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1', [email]);
         return res.rows[0] ?? null;
     }
+    async findUserByEmailAndRole(email, role) {
+        if (this.useMemory) {
+            return this.memory.users.find(u => u.email?.toLowerCase() === email.toLowerCase() && u.role === role) ?? null;
+        }
+        const res = await (0, database_1.query)('SELECT * FROM users WHERE LOWER(email) = LOWER($1) AND role = $2 LIMIT 1', [email, role]);
+        return res.rows[0] ?? null;
+    }
     async findUserByPhoneAndRole(phone, role) {
         if (this.useMemory) {
             return this.memory.users.find(u => u.phone === phone && u.role === role) ?? null;

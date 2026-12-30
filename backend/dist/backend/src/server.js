@@ -10,6 +10,13 @@ const env_1 = require("./config/env");
 const repository_1 = require("./db/repository");
 const wsServer_1 = require("./ws/wsServer");
 async function bootstrap() {
+    const envCheck = (0, env_1.validateProductionEnv)();
+    for (const warning of envCheck.warnings) {
+        console.warn(`[ENV Warning] ${warning}`);
+    }
+    if (!envCheck.valid) {
+        throw new Error(`Invalid production environment configuration. Missing or unsafe variables: ${envCheck.missingOrInvalid.join(', ')}`);
+    }
     const mode = await repository_1.repo.init();
     if (mode === 'postgres') {
         await (0, database_1.runAutoMigrations)();

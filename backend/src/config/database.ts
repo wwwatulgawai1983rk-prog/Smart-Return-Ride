@@ -132,7 +132,7 @@ export async function runAutoMigrations(): Promise<void> {
       CREATE TABLE IF NOT EXISTS public.driver_profiles (
         id                     UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         user_id                UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE UNIQUE,
-        kyc_status             VARCHAR(30) NOT NULL DEFAULT 'pending' CHECK (kyc_status IN ('pending', 'verified', 'rejected')),
+        kyc_status             VARCHAR(30) NOT NULL DEFAULT 'pending' CHECK (kyc_status IN ('pending', 'under_review', 'verified', 'rejected')),
         kyc_rejection_reason   TEXT,
         verified_by            UUID REFERENCES public.users(id),
         verified_at            TIMESTAMPTZ,
@@ -148,7 +148,39 @@ export async function runAutoMigrations(): Promise<void> {
         updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
-    console.info('[DB] Auto-migrations verified successfully in public schema.');
+    await query(`
+      ALTER TABLE public.driver_profiles
+        DROP CONSTRAINT IF EXISTS driver_profiles_kyc_status_check;
+      ALTER TABLE public.driver_profiles
+        ADD CONSTRAINT driver_profiles_kyc_status_check
+        CHECK (kyc_status IN ('pending', 'under_review', 'verified', 'rejected'));
+    `);
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.app_settings (
+        key          VARCHAR(100) PRIMARY KEY,
+        value        JSONB NOT NULL,
+        description  TEXT,
+        updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.customer_travel_requests (
+        id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        customer_id      UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+        origin_city      VARCHAR(100) NOT NULL,
+        destination_city VARCHAR(100) NOT NULL,
+        travel_date      VARCHAR(20) NOT NULL,
+        travel_time      VARCHAR(20) NOT NULL,
+        passengers       INT NOT NULL DEFAULT 1,
+        vehicle_category VARCHAR(50),
+        requirement_type VARCHAR(20) NOT NULL DEFAULT 'passenger' CHECK (requirement_type IN ('passenger', 'goods')),
+        max_budget_inr   NUMERIC(10,2),
+        notes            TEXT,
+        status           VARCHAR(30) NOT NULL DEFAULT 'active',
+        created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    console.info('[DB] Auto-migrations verified successfully in public schema (including driver_profiles constraint & app_settings).');
   } catch (err) {
     console.error('[DB] Auto-migration error:', (err as Error).message);
     throw err;

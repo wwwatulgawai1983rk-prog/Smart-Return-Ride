@@ -4,7 +4,7 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { ENV } from './config/env';
 import { testConnection } from './config/database';
-import { sendError, sendSuccess } from './common/http';
+import { AppError, sendError } from './common/http';
 import { repo } from './db/repository';
 import { errorHandler } from './middleware/validate';
 import { adminRouter } from './modules/admin/admin.routes';
@@ -14,6 +14,7 @@ import { customerRouter } from './modules/customers/customer.routes';
 import { driverRouter } from './modules/drivers/driver.routes';
 import { mapsRouter } from './modules/maps/maps.routes';
 import { notificationRouter } from './modules/notifications/notification.routes';
+import { getOtpProviderStatus } from './modules/notifications/notifyHelper';
 import { paymentRouter } from './modules/payments/payment.routes';
 import { trackingRouter } from './modules/tracking/tracking.routes';
 import { tripRouter } from './modules/trips/trip.routes';
@@ -26,10 +27,11 @@ export function createApp() {
   app.use(
     cors({
       origin: (origin, callback) => {
+        // Native Android/mobile clients omit Origin header; allow them.
         if (!origin || ENV.NODE_ENV !== 'production' || ENV.CORS_ORIGINS.includes(origin)) {
           callback(null, true);
         } else {
-          callback(new Error('CORS origin not allowed'));
+          callback(new AppError(403, 'CORS_ORIGIN_DENIED', 'CORS origin not allowed'));
         }
       },
       credentials: true,
@@ -56,23 +58,26 @@ export function createApp() {
     if (!repo.isMemoryMode()) {
       dbConnected = await testConnection();
     }
+    const otpStatus = getOtpProviderStatus();
 
-    if (!dbConnected && ENV.NODE_ENV === 'production') {
-      res.status(503).json({
-        success: false,
-        status: 'unhealthy',
-        service: 'Smart Return Ride Backend',
-        error: 'Database connection unavailable',
-        timestamp: new Date().toISOString(),
-      });
-      return;
-    }
+    const dbHealthy = dbConnected || ENV.NODE_ENV !== 'production';
+    const overallStatus = !dbHealthy
+      ? 'unhealthy'
+      : otpStatus.configured
+        ? 'healthy'
+        : 'degraded';
 
-    res.status(200).json({
-      success: true,
-      status: 'healthy',
+    res.status(dbHealthy ? 200 : 503).json({
+      success: dbHealthy,
+      status: overallStatus,
       service: 'Smart Return Ride Backend',
-      db_status: dbConnected ? 'connected' : 'in-memory-fallback',
+      db_status: dbConnected ? (repo.isMemoryMode() ? 'in-memory' : 'connected') : 'unavailable',
+      otp_provider: {
+        configured: otpStatus.configured,
+        provider: otpStatus.provider,
+        mode: otpStatus.mode,
+        ...(otpStatus.issue ? { issue: otpStatus.issue } : {}),
+      },
       timestamp: new Date().toISOString(),
     });
   });

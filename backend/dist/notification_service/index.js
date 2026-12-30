@@ -1,10 +1,24 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.WhatsAppWebhookAdapter = exports.FcmPushService = exports.WebhookSmsOtpProvider = exports.TwoFactorSmsOtpProvider = exports.Msg91SmsOtpProvider = exports.DevOtpProvider = void 0;
+exports.WhatsAppWebhookAdapter = exports.FcmPushService = exports.WebhookSmsOtpProvider = exports.TwoFactorSmsOtpProvider = exports.Msg91SmsOtpProvider = exports.UnconfiguredOtpProvider = exports.DevOtpProvider = void 0;
+const DEFAULT_SMS_TIMEOUT_MS = 10_000;
+function maskPhone(phone) {
+    const clean = phone.trim();
+    if (clean.length <= 4)
+        return '****';
+    return `${'*'.repeat(Math.max(0, clean.length - 4))}${clean.slice(-4)}`;
+}
 class DevOtpProvider {
     name = 'dev-console-otp-provider';
     async sendOtp(payload) {
-        console.info(`[OTP][dev-fallback] phone=${payload.phone} purpose=${payload.purpose} expires=${payload.expiresInMinutes}m code=${payload.otpCode}`);
+        if (process.env.NODE_ENV === 'production') {
+            return {
+                delivered: false,
+                provider: this.name,
+                error: 'DEV_OTP_DISABLED_IN_PRODUCTION',
+            };
+        }
+        console.info(`[OTP][dev-fallback] phone=${maskPhone(payload.phone)} purpose=${payload.purpose} expires=${payload.expiresInMinutes}m (OTP code redacted from logs)`);
         return {
             delivered: true,
             provider: this.name,
@@ -13,38 +27,91 @@ class DevOtpProvider {
     }
 }
 exports.DevOtpProvider = DevOtpProvider;
+class UnconfiguredOtpProvider {
+    reason;
+    name = 'unconfigured-sms-provider';
+    constructor(reason = 'SMS OTP provider is not configured') {
+        this.reason = reason;
+    }
+    async sendOtp(_payload) {
+        console.error(`[SMS OTP Error] ${this.reason}`);
+        return {
+            delivered: false,
+            provider: this.name,
+            error: 'SMS_PROVIDER_NOT_CONFIGURED',
+        };
+    }
+}
+exports.UnconfiguredOtpProvider = UnconfiguredOtpProvider;
 class Msg91SmsOtpProvider {
     authKey;
     templateId;
     senderId;
+    timeoutMs;
     name = 'msg91-sms-provider';
-    constructor(authKey, templateId, senderId) {
+    constructor(authKey, templateId, senderId, timeoutMs = DEFAULT_SMS_TIMEOUT_MS) {
         this.authKey = authKey;
         this.templateId = templateId;
         this.senderId = senderId;
+        this.timeoutMs = timeoutMs;
     }
     async sendOtp(payload) {
         try {
             const cleanPhone = payload.phone.replace(/[^0-9]/g, '');
-            const url = `https://control.msg91.com/api/v5/otp?template_id=${encodeURIComponent(this.templateId)}&mobile=${encodeURIComponent(cleanPhone)}&otp=${encodeURIComponent(payload.otpCode)}`;
+            const senderParam = this.senderId
+                ? `&sender=${encodeURIComponent(this.senderId)}`
+                : '';
+            const url = `https://control.msg91.com/api/v5/otp?template_id=${encodeURIComponent(this.templateId)}&mobile=${encodeURIComponent(cleanPhone)}&otp=${encodeURIComponent(payload.otpCode)}${senderParam}`;
             const response = await fetch(url, {
                 method: 'POST',
                 headers: {
                     authkey: this.authKey,
                     'Content-Type': 'application/json',
                 },
-                signal: AbortSignal.timeout(2000),
+                signal: AbortSignal.timeout(this.timeoutMs),
             });
+            if (!response.ok) {
+                console.warn(`[SMS OTP Warning] MSG91 returned HTTP ${response.status} for ${maskPhone(payload.phone)}`);
+                return {
+                    delivered: false,
+                    provider: this.name,
+                    statusCode: response.status,
+                    error: `MSG91_HTTP_${response.status}`,
+                };
+            }
+            // Verify MSG91 JSON semantics when present (type === 'error' indicates rejection)
+            let messageId;
+            try {
+                const body = (await response.json());
+                if (body.type === 'error') {
+                    console.warn(`[SMS OTP Warning] MSG91 rejected request for ${maskPhone(payload.phone)}`);
+                    return {
+                        delivered: false,
+                        provider: this.name,
+                        statusCode: response.status,
+                        error: 'MSG91_PROVIDER_REJECTED',
+                    };
+                }
+                messageId = body.request_id ?? body.message;
+            }
+            catch {
+                // Non-JSON 2xx response accepted by HTTP status
+            }
             return {
-                delivered: response.ok,
+                delivered: true,
                 provider: this.name,
+                statusCode: response.status,
+                messageId,
             };
         }
         catch (e) {
+            const err = e;
+            const isTimeout = err.name === 'TimeoutError' || err.name === 'AbortError';
+            console.warn(`[SMS OTP Warning] MSG91 ${isTimeout ? 'timeout' : 'request error'} for ${maskPhone(payload.phone)}`);
             return {
                 delivered: false,
                 provider: this.name,
-                error: e.message,
+                error: isTimeout ? 'SMS_PROVIDER_TIMEOUT' : 'SMS_PROVIDER_REQUEST_ERROR',
             };
         }
     }
@@ -52,25 +119,58 @@ class Msg91SmsOtpProvider {
 exports.Msg91SmsOtpProvider = Msg91SmsOtpProvider;
 class TwoFactorSmsOtpProvider {
     apiKey;
+    timeoutMs;
     name = '2factor-sms-provider';
-    constructor(apiKey) {
+    constructor(apiKey, timeoutMs = DEFAULT_SMS_TIMEOUT_MS) {
         this.apiKey = apiKey;
+        this.timeoutMs = timeoutMs;
     }
     async sendOtp(payload) {
         try {
             const cleanPhone = payload.phone.replace(/[^0-9]/g, '');
-            const url = `https://2factor.in/API/V1/${encodeURIComponent(this.apiKey)}/SMS/${encodeURIComponent(cleanPhone)}/${encodeURIComponent(payload.otpCode)}/AUTOGEN`;
-            const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
+            const url = `https://2factor.in/API/V1/${encodeURIComponent(this.apiKey)}/SMS/${encodeURIComponent(cleanPhone)}/${encodeURIComponent(payload.otpCode)}`;
+            const response = await fetch(url, { signal: AbortSignal.timeout(this.timeoutMs) });
+            if (!response.ok) {
+                console.warn(`[SMS OTP Warning] 2Factor returned HTTP ${response.status} for ${maskPhone(payload.phone)}`);
+                return {
+                    delivered: false,
+                    provider: this.name,
+                    statusCode: response.status,
+                    error: `TWOFACTOR_HTTP_${response.status}`,
+                };
+            }
+            let messageId;
+            try {
+                const body = (await response.json());
+                if (body.Status && body.Status.toLowerCase() !== 'success') {
+                    console.warn(`[SMS OTP Warning] 2Factor rejected request for ${maskPhone(payload.phone)}`);
+                    return {
+                        delivered: false,
+                        provider: this.name,
+                        statusCode: response.status,
+                        error: 'TWOFACTOR_PROVIDER_REJECTED',
+                    };
+                }
+                messageId = body.Details;
+            }
+            catch {
+                // Non-JSON 2xx response
+            }
             return {
-                delivered: response.ok,
+                delivered: true,
                 provider: this.name,
+                statusCode: response.status,
+                messageId,
             };
         }
         catch (e) {
+            const err = e;
+            const isTimeout = err.name === 'TimeoutError' || err.name === 'AbortError';
+            console.warn(`[SMS OTP Warning] 2Factor ${isTimeout ? 'timeout' : 'request error'} for ${maskPhone(payload.phone)}`);
             return {
                 delivered: false,
                 provider: this.name,
-                error: e.message,
+                error: isTimeout ? 'SMS_PROVIDER_TIMEOUT' : 'SMS_PROVIDER_REQUEST_ERROR',
             };
         }
     }
@@ -79,10 +179,12 @@ exports.TwoFactorSmsOtpProvider = TwoFactorSmsOtpProvider;
 class WebhookSmsOtpProvider {
     gatewayUrl;
     apiKey;
+    timeoutMs;
     name = 'webhook-sms-provider';
-    constructor(gatewayUrl, apiKey) {
+    constructor(gatewayUrl, apiKey, timeoutMs = DEFAULT_SMS_TIMEOUT_MS) {
         this.gatewayUrl = gatewayUrl;
         this.apiKey = apiKey;
+        this.timeoutMs = timeoutMs;
     }
     async sendOtp(payload) {
         try {
@@ -97,21 +199,53 @@ class WebhookSmsOtpProvider {
                     message: `Your Smart Return Ride OTP is ${payload.otpCode}. Valid for ${payload.expiresInMinutes} minutes. Do not share with anyone.`,
                     purpose: payload.purpose,
                 }),
-                signal: AbortSignal.timeout(2000),
+                signal: AbortSignal.timeout(this.timeoutMs),
             });
             if (!response.ok) {
-                console.warn(`[SMS Gateway Warning] Webhook returned status ${response.status}. OTP generated on server: ${payload.otpCode}`);
+                console.warn(`[SMS OTP Warning] Webhook returned HTTP ${response.status} for ${maskPhone(payload.phone)}`);
+                return {
+                    delivered: false,
+                    provider: this.name,
+                    statusCode: response.status,
+                    error: `WEBHOOK_HTTP_${response.status}`,
+                };
+            }
+            // Inspect JSON delivery status if the webhook reports an explicit failure
+            let messageId;
+            try {
+                const data = (await response.json());
+                if (data.delivered === false ||
+                    data.success === false ||
+                    (typeof data.status === 'string' &&
+                        ['failed', 'error', 'rejected'].includes(data.status.toLowerCase()))) {
+                    console.warn(`[SMS OTP Warning] Webhook reported delivery failure for ${maskPhone(payload.phone)}`);
+                    return {
+                        delivered: false,
+                        provider: this.name,
+                        statusCode: response.status,
+                        error: 'WEBHOOK_DELIVERY_REJECTED',
+                    };
+                }
+                messageId = data.messageId ?? data.id;
+            }
+            catch {
+                // Provider returned empty or plain-text 2xx response
             }
             return {
-                delivered: response.ok,
+                delivered: true,
                 provider: this.name,
+                statusCode: response.status,
+                messageId,
             };
         }
         catch (e) {
-            console.warn(`[SMS Gateway Warning] Cannot reach SMS webhook. OTP generated on server: ${payload.otpCode}`);
+            const err = e;
+            const isTimeout = err.name === 'TimeoutError' || err.name === 'AbortError';
+            console.warn(`[SMS OTP Warning] Webhook ${isTimeout ? 'timeout' : 'unreachable'} for ${maskPhone(payload.phone)}`);
             return {
                 delivered: false,
                 provider: this.name,
+                error: isTimeout ? 'SMS_PROVIDER_TIMEOUT' : 'SMS_PROVIDER_UNREACHABLE',
             };
         }
     }
@@ -124,14 +258,12 @@ class FcmPushService {
     }
     get isConfigured() {
         const key = typeof this.fcmServerKey === 'string' ? this.fcmServerKey : this.fcmServerKey?.serverKey;
-        return Boolean(key &&
-            !key.includes('placeholder') &&
-            !key.includes('your_'));
+        return Boolean(key && !key.includes('placeholder') && !key.includes('your_'));
     }
     async sendPushNotification(payload) {
         const key = typeof this.fcmServerKey === 'string' ? this.fcmServerKey : this.fcmServerKey?.serverKey;
         if (!this.isConfigured || !payload.fcmToken) {
-            console.info(`[FCM Push][simulated] userId=${payload.userId} title="${payload.title}" body="${payload.body}"`);
+            console.info(`[FCM Push][simulated] userId=${payload.userId} title="${payload.title}"`);
             return {
                 delivered: false,
                 provider: this.isConfigured ? 'fcm' : 'dev-fallback',
@@ -150,7 +282,7 @@ class FcmPushService {
                     notification: { title: payload.title, body: payload.body },
                     data: payload.data ?? {},
                 }),
-                signal: AbortSignal.timeout(2000),
+                signal: AbortSignal.timeout(5_000),
             });
             return {
                 delivered: res.ok,
@@ -182,7 +314,7 @@ class WhatsAppWebhookAdapter {
         const url = typeof this.options === 'string' ? this.options : this.options?.webhookUrl;
         const authTok = typeof this.options === 'string' ? this.token : this.options?.authToken;
         if (!url) {
-            console.info(`[WhatsApp][simulated] phone=${phone} template=${templateName} params=${parameters.join(',')}`);
+            console.info(`[WhatsApp][simulated] phone=${maskPhone(phone)} template=${templateName}`);
             return { delivered: false, error: 'WhatsApp webhook URL not configured' };
         }
         try {
@@ -193,7 +325,7 @@ class WhatsAppWebhookAdapter {
                     ...(authTok ? { Authorization: `Bearer ${authTok}` } : {}),
                 },
                 body: JSON.stringify({ phone, templateName, parameters }),
-                signal: AbortSignal.timeout(2000),
+                signal: AbortSignal.timeout(5_000),
             });
             return { delivered: res.ok };
         }

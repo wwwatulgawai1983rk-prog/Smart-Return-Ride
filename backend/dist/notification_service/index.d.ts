@@ -10,6 +10,7 @@ export interface OtpDispatchResult {
     provider: string;
     messageId?: string;
     error?: string;
+    statusCode?: number;
 }
 export interface PushNotificationPayload {
     userId: string;
@@ -26,25 +27,34 @@ export declare class DevOtpProvider implements OtpProvider {
     name: string;
     sendOtp(payload: OtpDispatchPayload): Promise<OtpDispatchResult>;
 }
+export declare class UnconfiguredOtpProvider implements OtpProvider {
+    private readonly reason;
+    name: string;
+    constructor(reason?: string);
+    sendOtp(_payload: OtpDispatchPayload): Promise<OtpDispatchResult>;
+}
 export declare class Msg91SmsOtpProvider implements OtpProvider {
     private readonly authKey;
     private readonly templateId;
     private readonly senderId?;
+    private readonly timeoutMs;
     name: string;
-    constructor(authKey: string, templateId: string, senderId?: string | undefined);
+    constructor(authKey: string, templateId: string, senderId?: string | undefined, timeoutMs?: number);
     sendOtp(payload: OtpDispatchPayload): Promise<OtpDispatchResult>;
 }
 export declare class TwoFactorSmsOtpProvider implements OtpProvider {
     private readonly apiKey;
+    private readonly timeoutMs;
     name: string;
-    constructor(apiKey: string);
+    constructor(apiKey: string, timeoutMs?: number);
     sendOtp(payload: OtpDispatchPayload): Promise<OtpDispatchResult>;
 }
 export declare class WebhookSmsOtpProvider implements OtpProvider {
     private readonly gatewayUrl;
     private readonly apiKey;
+    private readonly timeoutMs;
     name: string;
-    constructor(gatewayUrl: string, apiKey: string);
+    constructor(gatewayUrl: string, apiKey: string, timeoutMs?: number);
     sendOtp(payload: OtpDispatchPayload): Promise<OtpDispatchResult>;
 }
 export declare class FcmPushService {

@@ -1,11 +1,21 @@
 import http from 'http';
 import { createApp } from './app';
 import { closePool, runAutoMigrations } from './config/database';
-import { ENV } from './config/env';
+import { ENV, validateProductionEnv } from './config/env';
 import { repo } from './db/repository';
 import { wsHub } from './ws/wsServer';
 
 async function bootstrap() {
+  const envCheck = validateProductionEnv();
+  for (const warning of envCheck.warnings) {
+    console.warn(`[ENV Warning] ${warning}`);
+  }
+  if (!envCheck.valid) {
+    throw new Error(
+      `Invalid production environment configuration. Missing or unsafe variables: ${envCheck.missingOrInvalid.join(', ')}`
+    );
+  }
+
   const mode = await repo.init();
   if (mode === 'postgres') {
     await runAutoMigrations();

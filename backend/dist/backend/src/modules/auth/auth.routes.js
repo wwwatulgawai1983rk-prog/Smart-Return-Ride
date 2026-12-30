@@ -41,17 +41,24 @@ exports.authRouter.post(['/otp/request', '/send-otp', '/otp/resend', '/resend-ot
             expires_at: expiresAt,
             ip_address: req.ip ?? null,
         });
-        await notifyHelper_1.otpProvider.sendOtp({
+        const dispatchResult = await notifyHelper_1.otpProvider.sendOtp({
             phone,
             otpCode,
             purpose: 'login',
             expiresInMinutes: Math.max(1, Math.round(env_1.ENV.OTP_EXPIRES_SECONDS / 60)),
         });
+        if (!dispatchResult.delivered) {
+            if (dispatchResult.error === 'SMS_PROVIDER_NOT_CONFIGURED') {
+                throw new http_1.AppError(503, 'SMS_PROVIDER_NOT_CONFIGURED', 'SMS OTP service is not configured on the server.');
+            }
+            throw new http_1.AppError(502, 'SMS_DELIVERY_FAILED', 'Failed to deliver OTP via SMS provider. Please try again shortly.');
+        }
         const data = {
             phone,
             expires_in_seconds: env_1.ENV.OTP_EXPIRES_SECONDS,
+            delivery_provider: dispatchResult.provider,
         };
-        // Remove development OTP auto-fill from production response
+        // Never expose dev_otp in production responses
         if (env_1.ENV.NODE_ENV !== 'production') {
             data.dev_otp = otpCode;
         }
@@ -137,7 +144,7 @@ exports.authRouter.post('/register', (0, validate_1.validateBody)(registerSchema
         const phone = isEmail ? null : (identifier.startsWith('+') ? identifier : `+91${identifier}`);
         const email = isEmail ? identifier : null;
         const existing = isEmail
-            ? await repository_1.repo.findUserByEmail(email)
+            ? await repository_1.repo.findUserByEmailAndRole(email, role)
             : await repository_1.repo.findUserByPhoneAndRole(phone, role);
         if (existing) {
             throw new http_1.AppError(409, 'USER_EXISTS', 'Account already exists with this mobile number or email');
@@ -178,7 +185,7 @@ exports.authRouter.post('/login', (0, validate_1.validateBody)(loginSchema), asy
         const phone = isEmail ? null : (identifier.startsWith('+') ? identifier : `+91${identifier}`);
         const email = isEmail ? identifier : null;
         let user = isEmail
-            ? await repository_1.repo.findUserByEmail(email)
+            ? await repository_1.repo.findUserByEmailAndRole(email, role)
             : await repository_1.repo.findUserByPhoneAndRole(phone, role);
         if (!user || !user.password_hash) {
             throw new http_1.AppError(401, 'INVALID_CREDENTIALS', 'Invalid mobile/email or password');
@@ -280,22 +287,38 @@ exports.authRouter.post('/google', (0, validate_1.validateBody)(googleAuthSchema
         let email;
         let name;
         try {
-            const gRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(id_token)}`);
-            if (gRes.ok) {
-                const payload = (await gRes.json());
-                email = payload.email ?? `user_${Date.now()}@google.com`;
-                name = payload.name ?? 'Google User';
-            }
-            else {
-                throw new Error('Google token verification failed');
-            }
-        }
-        catch (_) {
-            if (env_1.ENV.NODE_ENV === 'production') {
+            const gRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(id_token)}`, { signal: AbortSignal.timeout(8_000) });
+            if (!gRes.ok) {
                 throw new http_1.AppError(401, 'INVALID_GOOGLE_TOKEN', 'Google ID token verification failed');
             }
-            email = `google_user_${Date.now()}@gmail.com`;
-            name = 'Google User';
+            const payload = (await gRes.json());
+            const validIssuer = !payload.iss ||
+                payload.iss === 'https://accounts.google.com' ||
+                payload.iss === 'accounts.google.com';
+            if (!validIssuer) {
+                throw new http_1.AppError(401, 'INVALID_GOOGLE_TOKEN', 'Google ID token issuer mismatch');
+            }
+            if (payload.exp !== undefined) {
+                const expSec = Number(payload.exp);
+                if (!Number.isFinite(expSec) || expSec * 1000 <= Date.now()) {
+                    throw new http_1.AppError(401, 'GOOGLE_TOKEN_EXPIRED', 'Google ID token has expired');
+                }
+            }
+            if (env_1.ENV.GOOGLE_CLIENT_IDS.length > 0 && (!payload.aud || !env_1.ENV.GOOGLE_CLIENT_IDS.includes(payload.aud))) {
+                throw new http_1.AppError(401, 'INVALID_GOOGLE_AUDIENCE', 'Google ID token audience mismatch');
+            }
+            const emailVerified = payload.email_verified === true || payload.email_verified === 'true';
+            if (!payload.email || !emailVerified) {
+                throw new http_1.AppError(401, 'GOOGLE_EMAIL_UNVERIFIED', 'Google account email is not verified');
+            }
+            email = payload.email;
+            name = payload.name?.trim() || 'Google User';
+        }
+        catch (err) {
+            if (err instanceof http_1.AppError) {
+                throw err;
+            }
+            throw new http_1.AppError(401, 'INVALID_GOOGLE_TOKEN', 'Google ID token verification failed');
         }
         let user = await repository_1.repo.findUserByEmail(email);
         if (!user) {

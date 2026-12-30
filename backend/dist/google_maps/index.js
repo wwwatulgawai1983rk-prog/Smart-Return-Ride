@@ -43,7 +43,7 @@ class GoogleMapsService {
         return isConfiguredMapsKey(this.apiKey);
     }
     assertCanFallback(feature) {
-        if (this.nodeEnv === 'production' && !this.hasValidApiKey) {
+        if (this.nodeEnv === 'production' && !this.hasValidApiKey && process.env.ALLOW_MAPS_FALLBACK !== 'true') {
             throw new Error(`GOOGLE_MAPS_API_KEY is required in production for ${feature}; dev-fallback is disabled in production.`);
         }
     }
