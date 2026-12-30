@@ -164,6 +164,15 @@ export async function runAutoMigrations(): Promise<void> {
       );
     `);
     await query(`
+      INSERT INTO public.app_settings (key, value, description)
+      VALUES (
+        'route_matching_config',
+        '{"max_deviation_km": 20, "min_overlap_pct": 5, "seat_lock_ttl_seconds": 300}'::jsonb,
+        'Default route matching and seat locking configuration'
+      )
+      ON CONFLICT (key) DO NOTHING;
+    `);
+    await query(`
       CREATE TABLE IF NOT EXISTS public.customer_travel_requests (
         id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         customer_id      UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
@@ -180,7 +189,7 @@ export async function runAutoMigrations(): Promise<void> {
         created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
-    console.info('[DB] Auto-migrations verified successfully in public schema (including driver_profiles constraint & app_settings).');
+    console.info('[DB] Auto-migrations & app_settings seed verified successfully in public schema.');
   } catch (err) {
     console.error('[DB] Auto-migration error:', (err as Error).message);
     throw err;
