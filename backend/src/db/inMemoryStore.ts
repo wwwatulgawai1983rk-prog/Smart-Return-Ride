@@ -48,6 +48,8 @@ export interface SeededMemoryState {
   commissionRules: CommissionRule[];
   appSettings: AppSetting[];
   adminAuditLogs: AdminAuditLog[];
+  customerTravelRequests: any[];
+  driverTravelOffers: any[];
 }
 
 export function createInitialMemoryState(): SeededMemoryState {
@@ -853,5 +855,7 @@ export function createInitialMemoryState(): SeededMemoryState {
     commissionRules,
     appSettings,
     adminAuditLogs: [],
+    customerTravelRequests: [],
+    driverTravelOffers: [],
   };
 }

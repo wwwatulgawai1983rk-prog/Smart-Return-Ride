@@ -84,3 +84,66 @@ customerRouter.delete('/addresses/:addressId', async (req, res, next) => {
     next(err);
   }
 });
+
+const travelRequestSchema = z.object({
+  origin_city: z.string().min(2),
+  destination_city: z.string().min(2),
+  travel_date: z.string().min(8),
+  travel_time: z.string().min(4),
+  passengers: z.preprocess(v => Number(v) || 1, z.number().int().positive().default(1)),
+  vehicle_category: z.string().optional().nullable(),
+  requirement_type: z.enum(['passenger', 'goods']).default('passenger'),
+  max_budget_inr: z.preprocess(v => (v ? Number(v) : null), z.number().positive().optional().nullable()),
+  notes: z.string().max(500).optional().nullable(),
+});
+
+async function handleCreateTravelRequest(req: any, res: any, next: any) {
+  try {
+    const body = travelRequestSchema.parse(req.body);
+    const created = await repo.createCustomerTravelRequest({
+      customer_id: req.user!.id,
+      ...body,
+    });
+    sendSuccess(res, created, 'Travel request published successfully', 201);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function handleListTravelRequests(req: any, res: any, next: any) {
+  try {
+    const list = await repo.listCustomerTravelRequests({ customerId: req.user!.id });
+    sendSuccess(res, list);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// Support multiple alias endpoints for maximum client compatibility
+customerRouter.post(['/travel-requests', '/travel-request', '/'], handleCreateTravelRequest);
+customerRouter.get(['/travel-requests', '/travel-request', '/'], handleListTravelRequests);
+
+customerRouter.get('/travel-requests/:requestId/offers', async (req, res, next) => {
+  try {
+    const offers = await repo.listDriverOffersForRequest(req.params.requestId);
+    sendSuccess(res, offers);
+  } catch (err) {
+    next(err);
+  }
+});
+
+customerRouter.post('/travel-requests/:requestId/offers/:offerId/respond', async (req, res, next) => {
+  try {
+    const action = req.body?.action;
+    if (action !== 'accept' && action !== 'reject') {
+      throw new AppError(400, 'INVALID_ACTION', "action must be 'accept' or 'reject'");
+    }
+    const updated = await repo.updateDriverOfferStatus(
+      req.params.offerId,
+      action === 'accept' ? 'accepted' : 'rejected'
+    );
+    sendSuccess(res, { offer: updated }, `Offer ${action}ed successfully`);
+  } catch (err) {
+    next(err);
+  }
+});

@@ -87,4 +87,62 @@ exports.customerRouter.delete('/addresses/:addressId', async (req, res, next) =>
         next(err);
     }
 });
+const travelRequestSchema = zod_1.z.object({
+    origin_city: zod_1.z.string().min(2),
+    destination_city: zod_1.z.string().min(2),
+    travel_date: zod_1.z.string().min(8),
+    travel_time: zod_1.z.string().min(4),
+    passengers: zod_1.z.preprocess(v => Number(v) || 1, zod_1.z.number().int().positive().default(1)),
+    vehicle_category: zod_1.z.string().optional().nullable(),
+    requirement_type: zod_1.z.enum(['passenger', 'goods']).default('passenger'),
+    max_budget_inr: zod_1.z.preprocess(v => (v ? Number(v) : null), zod_1.z.number().positive().optional().nullable()),
+    notes: zod_1.z.string().max(500).optional().nullable(),
+});
+async function handleCreateTravelRequest(req, res, next) {
+    try {
+        const body = travelRequestSchema.parse(req.body);
+        const created = await repository_1.repo.createCustomerTravelRequest({
+            customer_id: req.user.id,
+            ...body,
+        });
+        (0, http_1.sendSuccess)(res, created, 'Travel request published successfully', 201);
+    }
+    catch (err) {
+        next(err);
+    }
+}
+async function handleListTravelRequests(req, res, next) {
+    try {
+        const list = await repository_1.repo.listCustomerTravelRequests({ customerId: req.user.id });
+        (0, http_1.sendSuccess)(res, list);
+    }
+    catch (err) {
+        next(err);
+    }
+}
+// Support multiple alias endpoints for maximum client compatibility
+exports.customerRouter.post(['/travel-requests', '/travel-request', '/'], handleCreateTravelRequest);
+exports.customerRouter.get(['/travel-requests', '/travel-request', '/'], handleListTravelRequests);
+exports.customerRouter.get('/travel-requests/:requestId/offers', async (req, res, next) => {
+    try {
+        const offers = await repository_1.repo.listDriverOffersForRequest(req.params.requestId);
+        (0, http_1.sendSuccess)(res, offers);
+    }
+    catch (err) {
+        next(err);
+    }
+});
+exports.customerRouter.post('/travel-requests/:requestId/offers/:offerId/respond', async (req, res, next) => {
+    try {
+        const action = req.body?.action;
+        if (action !== 'accept' && action !== 'reject') {
+            throw new http_1.AppError(400, 'INVALID_ACTION', "action must be 'accept' or 'reject'");
+        }
+        const updated = await repository_1.repo.updateDriverOfferStatus(req.params.offerId, action === 'accept' ? 'accepted' : 'rejected');
+        (0, http_1.sendSuccess)(res, { offer: updated }, `Offer ${action}ed successfully`);
+    }
+    catch (err) {
+        next(err);
+    }
+});
 //# sourceMappingURL=customer.routes.js.map

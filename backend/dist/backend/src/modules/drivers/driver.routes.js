@@ -95,4 +95,36 @@ exports.driverRouter.get('/dashboard', async (req, res, next) => {
         next(err);
     }
 });
+exports.driverRouter.get('/customer-travel-requests', async (req, res, next) => {
+    try {
+        const list = await repository_1.repo.listAllActiveCustomerTravelRequests();
+        (0, http_1.sendSuccess)(res, list);
+    }
+    catch (err) {
+        next(err);
+    }
+});
+const driverOfferSchema = zod_1.z.object({
+    offered_fare_inr: zod_1.z.number().positive(),
+    message: zod_1.z.string().max(400).optional().nullable(),
+});
+exports.driverRouter.post('/customer-travel-requests/:requestId/offers', (0, validate_1.validateBody)(driverOfferSchema), async (req, res, next) => {
+    try {
+        const body = req.body;
+        const requests = await repository_1.repo.listCustomerTravelRequests();
+        const request = requests.find(r => r.id === req.params.requestId);
+        if (!request)
+            throw new http_1.AppError(404, 'REQUEST_NOT_FOUND', 'Travel request not found');
+        const offer = await repository_1.repo.createDriverOffer({
+            request_id: request.id,
+            driver_id: req.user.id,
+            offered_fare_inr: body.offered_fare_inr,
+            message: body.message,
+        });
+        (0, http_1.sendSuccess)(res, offer, 'Travel offer sent to customer successfully', 201);
+    }
+    catch (err) {
+        next(err);
+    }
+});
 //# sourceMappingURL=driver.routes.js.map

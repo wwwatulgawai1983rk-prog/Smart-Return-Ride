@@ -2191,6 +2191,107 @@ class DataRepository {
     const res = await query<Vehicle>('SELECT * FROM vehicles ORDER BY created_at DESC');
     return res.rows;
   }
+
+  async createCustomerTravelRequest(input: {
+    customer_id: string;
+    origin_city: string;
+    destination_city: string;
+    travel_date: string;
+    travel_time: string;
+    passengers: number;
+    vehicle_category?: string | null;
+    requirement_type?: 'passenger' | 'goods';
+    max_budget_inr?: number | null;
+    notes?: string | null;
+  }) {
+    if (this.useMemory) {
+      const req = { id: uuidv4(), ...input, status: 'active', created_at: new Date().toISOString() };
+      this.memory.customerTravelRequests = this.memory.customerTravelRequests ?? [];
+      this.memory.customerTravelRequests.unshift(req);
+      return req;
+    }
+    const res = await query(
+      `INSERT INTO customer_travel_requests (customer_id, origin_city, destination_city, travel_date, travel_time, passengers, vehicle_category, requirement_type, max_budget_inr, notes, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'active') RETURNING *`,
+      [
+        input.customer_id,
+        input.origin_city,
+        input.destination_city,
+        input.travel_date,
+        input.travel_time,
+        input.passengers,
+        input.vehicle_category ?? null,
+        input.requirement_type ?? 'passenger',
+        input.max_budget_inr ?? null,
+        input.notes ?? null,
+      ]
+    );
+    return res.rows[0];
+  }
+
+  async listCustomerTravelRequests(filter?: { customerId?: string; status?: string }) {
+    if (this.useMemory) {
+      let list = this.memory.customerTravelRequests ?? [];
+      if (filter?.customerId) list = list.filter(r => r.customer_id === filter.customerId);
+      if (filter?.status) list = list.filter(r => r.status === filter.status);
+      return list;
+    }
+    let sql = 'SELECT * FROM customer_travel_requests WHERE 1=1';
+    const params: unknown[] = [];
+    let idx = 1;
+    if (filter?.customerId) {
+      sql += ` AND customer_id = $${idx++}`;
+      params.push(filter.customerId);
+    }
+    if (filter?.status) {
+      sql += ` AND status = $${idx++}`;
+      params.push(filter.status);
+    }
+    sql += ' ORDER BY created_at DESC';
+    const res = await query(sql, params);
+    return res.rows;
+  }
+
+  async listAllActiveCustomerTravelRequests() {
+    if (this.useMemory) {
+      return (this.memory.customerTravelRequests ?? []).filter(r => r.status === 'active');
+    }
+    const res = await query('SELECT * FROM customer_travel_requests WHERE status = $1 ORDER BY created_at DESC', ['active']);
+    return res.rows;
+  }
+
+  async createDriverOffer(input: { request_id: string; driver_id: string; offered_fare_inr: number; message?: string | null }) {
+    if (this.useMemory) {
+      const offer = { id: uuidv4(), ...input, status: 'pending', created_at: new Date().toISOString() };
+      this.memory.driverTravelOffers = this.memory.driverTravelOffers ?? [];
+      this.memory.driverTravelOffers.unshift(offer);
+      return offer;
+    }
+    const res = await query(
+      `INSERT INTO driver_travel_offers (request_id, driver_id, offered_fare_inr, message, status)
+       VALUES ($1,$2,$3,$4,'pending') RETURNING *`,
+      [input.request_id, input.driver_id, input.offered_fare_inr, input.message ?? null]
+    );
+    return res.rows[0];
+  }
+
+  async listDriverOffersForRequest(requestId: string) {
+    if (this.useMemory) {
+      return (this.memory.driverTravelOffers ?? []).filter(o => o.request_id === requestId);
+    }
+    const res = await query('SELECT * FROM driver_travel_offers WHERE request_id = $1 ORDER BY created_at DESC', [requestId]);
+    return res.rows;
+  }
+
+  async updateDriverOfferStatus(offerId: string, status: 'accepted' | 'rejected') {
+    if (this.useMemory) {
+      const offer = (this.memory.driverTravelOffers ?? []).find(o => o.id === offerId);
+      if (offer) offer.status = status;
+      return offer ?? null;
+    }
+    const res = await query('UPDATE driver_travel_offers SET status = $1 WHERE id = $2 RETURNING *', [status, offerId]);
+    return res.rows[0] ?? null;
+  }
 }
 
 export const repo = new DataRepository();

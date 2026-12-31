@@ -79,7 +79,7 @@ function createApp() {
     // Support both /api/v1/* and /* path mounts for bulletproof routing
     app.use(['/api/v1/auth', '/auth'], auth_routes_1.authRouter);
     app.use(['/api/v1/admin/auth', '/admin/auth'], auth_routes_1.adminAuthRouter);
-    app.use(['/api/v1/customers', '/customers'], customer_routes_1.customerRouter);
+    app.use(['/api/v1/customers', '/customers', '/api/v1/customer-travel-requests', '/customer-travel-requests'], customer_routes_1.customerRouter);
     app.use(['/api/v1/drivers', '/drivers'], driver_routes_1.driverRouter);
     app.use(['/api/v1/vehicles', '/vehicles'], vehicle_routes_1.vehicleRouter);
     app.use(['/api/v1/trips', '/trips'], trip_routes_1.tripRouter);

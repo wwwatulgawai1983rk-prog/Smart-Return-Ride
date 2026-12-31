@@ -108,3 +108,37 @@ driverRouter.get('/dashboard', async (req, res, next) => {
     next(err);
   }
 });
+
+driverRouter.get('/customer-travel-requests', async (req, res, next) => {
+  try {
+    const list = await repo.listAllActiveCustomerTravelRequests();
+    sendSuccess(res, list);
+  } catch (err) {
+    next(err);
+  }
+});
+
+const driverOfferSchema = z.object({
+  offered_fare_inr: z.number().positive(),
+  message: z.string().max(400).optional().nullable(),
+});
+
+driverRouter.post('/customer-travel-requests/:requestId/offers', validateBody(driverOfferSchema), async (req, res, next) => {
+  try {
+    const body = req.body as z.infer<typeof driverOfferSchema>;
+    const requests = await repo.listCustomerTravelRequests();
+    const request = requests.find(r => r.id === req.params.requestId);
+    if (!request) throw new AppError(404, 'REQUEST_NOT_FOUND', 'Travel request not found');
+
+    const offer = await repo.createDriverOffer({
+      request_id: request.id,
+      driver_id: req.user!.id,
+      offered_fare_inr: body.offered_fare_inr,
+      message: body.message,
+    });
+
+    sendSuccess(res, offer, 'Travel offer sent to customer successfully', 201);
+  } catch (err) {
+    next(err);
+  }
+});

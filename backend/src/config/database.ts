@@ -189,6 +189,17 @@ export async function runAutoMigrations(): Promise<void> {
         created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.driver_travel_offers (
+        id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        request_id       UUID NOT NULL REFERENCES public.customer_travel_requests(id) ON DELETE CASCADE,
+        driver_id        UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+        offered_fare_inr NUMERIC(10,2) NOT NULL,
+        message          TEXT,
+        status           VARCHAR(30) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected')),
+        created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
     console.info('[DB] Auto-migrations & app_settings seed verified successfully in public schema.');
   } catch (err) {
     console.error('[DB] Auto-migration error:', (err as Error).message);

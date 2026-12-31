@@ -794,6 +794,8 @@ function createInitialMemoryState() {
         commissionRules,
         appSettings,
         adminAuditLogs: [],
+        customerTravelRequests: [],
+        driverTravelOffers: [],
     };
 }
 //# sourceMappingURL=inMemoryStore.js.map

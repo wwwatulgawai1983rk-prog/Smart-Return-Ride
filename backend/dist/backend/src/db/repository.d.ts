@@ -164,6 +164,53 @@ declare class DataRepository {
     listUsersByRole(role: 'customer' | 'driver' | 'admin'): Promise<User[]>;
     listAllDriverProfiles(): Promise<DriverProfile[]>;
     listAllVehicles(): Promise<Vehicle[]>;
+    createCustomerTravelRequest(input: {
+        customer_id: string;
+        origin_city: string;
+        destination_city: string;
+        travel_date: string;
+        travel_time: string;
+        passengers: number;
+        vehicle_category?: string | null;
+        requirement_type?: 'passenger' | 'goods';
+        max_budget_inr?: number | null;
+        notes?: string | null;
+    }): Promise<import("pg").QueryResultRow | {
+        status: string;
+        created_at: string;
+        customer_id: string;
+        origin_city: string;
+        destination_city: string;
+        travel_date: string;
+        travel_time: string;
+        passengers: number;
+        vehicle_category?: string | null;
+        requirement_type?: "passenger" | "goods";
+        max_budget_inr?: number | null;
+        notes?: string | null;
+        id: string;
+    }>;
+    listCustomerTravelRequests(filter?: {
+        customerId?: string;
+        status?: string;
+    }): Promise<any[]>;
+    listAllActiveCustomerTravelRequests(): Promise<any[]>;
+    createDriverOffer(input: {
+        request_id: string;
+        driver_id: string;
+        offered_fare_inr: number;
+        message?: string | null;
+    }): Promise<import("pg").QueryResultRow | {
+        status: string;
+        created_at: string;
+        request_id: string;
+        driver_id: string;
+        offered_fare_inr: number;
+        message?: string | null;
+        id: string;
+    }>;
+    listDriverOffersForRequest(requestId: string): Promise<any[]>;
+    updateDriverOfferStatus(offerId: string, status: 'accepted' | 'rejected'): Promise<any>;
 }
 export declare const repo: DataRepository;
 export {};
