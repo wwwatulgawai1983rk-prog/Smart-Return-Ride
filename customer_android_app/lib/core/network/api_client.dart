@@ -18,18 +18,15 @@ class ApiClient {
   late final Dio _dio;
 
   ApiClient(this._storage) {
-    final baseUri = Uri.tryParse(AppConfig.apiBaseUrl);
-    final isLocalTunnel = baseUri?.host.endsWith('.loca.lt') ?? false;
-
     _dio = Dio(
       BaseOptions(
         baseUrl: AppConfig.apiBaseUrl,
-        connectTimeout: AppConfig.apiTimeout,
-        receiveTimeout: AppConfig.apiTimeout,
-        sendTimeout: AppConfig.apiTimeout,
+        connectTimeout: const Duration(seconds: 45),
+        receiveTimeout: const Duration(seconds: 45),
         headers: {
           'Content-Type': 'application/json',
-          if (isLocalTunnel) 'bypass-tunnel-reminder': 'true',
+          'bypass-tunnel-reminder': 'true',
+          'Bypass-Tunnel-Reminder': 'true',
         },
       ),
     );
@@ -60,18 +57,17 @@ class ApiClient {
     );
   }
 
+  String _normalizePath(String path) {
+    if (path.startsWith('http://') || path.startsWith('https://')) return path;
+    return path.startsWith('/') ? path.substring(1) : path;
+  }
+
   Future<bool> _tryRefresh() async {
     final refreshToken = await _storage.getRefreshToken();
     if (refreshToken == null || refreshToken.isEmpty) return false;
     try {
-      final res = await Dio(
-        BaseOptions(
-          baseUrl: AppConfig.apiBaseUrl,
-          connectTimeout: AppConfig.apiTimeout,
-          receiveTimeout: AppConfig.apiTimeout,
-        ),
-      ).post(
-        '/auth/refresh',
+      final res = await Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl)).post(
+        'auth/refresh',
         data: {'refresh_token': refreshToken},
       );
       final data = res.data['data'] as Map<String, dynamic>;
@@ -88,7 +84,7 @@ class ApiClient {
 
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) async {
     try {
-      final res = await _dio.get(path, queryParameters: query);
+      final res = await _dio.get(_normalizePath(path), queryParameters: query);
       return res.data['data'];
     } on DioException catch (e) {
       throw _mapError(e);
@@ -97,7 +93,7 @@ class ApiClient {
 
   Future<dynamic> post(String path, {Map<String, dynamic>? body}) async {
     try {
-      final res = await _dio.post(path, data: body ?? {});
+      final res = await _dio.post(_normalizePath(path), data: body ?? {});
       return res.data['data'];
     } on DioException catch (e) {
       throw _mapError(e);
@@ -106,7 +102,7 @@ class ApiClient {
 
   Future<dynamic> patch(String path, {Map<String, dynamic>? body}) async {
     try {
-      final res = await _dio.patch(path, data: body ?? {});
+      final res = await _dio.patch(_normalizePath(path), data: body ?? {});
       return res.data['data'];
     } on DioException catch (e) {
       throw _mapError(e);
@@ -115,7 +111,7 @@ class ApiClient {
 
   Future<dynamic> delete(String path) async {
     try {
-      final res = await _dio.delete(path);
+      final res = await _dio.delete(_normalizePath(path));
       return res.data['data'];
     } on DioException catch (e) {
       throw _mapError(e);
@@ -135,48 +131,30 @@ class ApiClient {
         );
       }
     }
-
-    if (e.type == DioExceptionType.connectionTimeout ||
-        e.type == DioExceptionType.receiveTimeout ||
-        e.type == DioExceptionType.sendTimeout ||
-        status == 408) {
+    if (status == 404) {
       return ApiException(
-        'Request timed out. Please check your internet connection and try again.',
+        'The requested backend API route was not found on server.',
+        code: 'NOT_FOUND',
+        statusCode: status,
+      );
+    }
+    if (status == 408) {
+      return ApiException(
+        'Please check your internet connection.',
         code: 'REQUEST_TIMEOUT',
         statusCode: status,
       );
     }
-    if (e.type == DioExceptionType.connectionError) {
+    if (status == 503 || status == 502 || status == 504) {
       return ApiException(
-        'Unable to reach the server. Please check your internet connection.',
-        code: 'NETWORK_ERROR',
+        'Our server is temporarily unavailable. Please try again shortly.',
+        code: 'SERVICE_UNAVAILABLE',
         statusCode: status,
       );
     }
-    switch (status) {
-      case 400:
-        return ApiException('Invalid request. Please check your details and try again.',
-            code: 'BAD_REQUEST', statusCode: status);
-      case 401:
-      case 403:
-        return ApiException('Authentication required or access denied.',
-            code: 'AUTH_ERROR', statusCode: status);
-      case 404:
-        return ApiException('API endpoint not found on server.',
-            code: 'NOT_FOUND', statusCode: status);
-      case 429:
-        return ApiException('Too many requests. Please wait a moment and try again.',
-            code: 'RATE_LIMITED', statusCode: status);
-      case 502:
-      case 503:
-      case 504:
-        return ApiException('Our server is temporarily unavailable. Please try again shortly.',
-            code: 'SERVICE_UNAVAILABLE', statusCode: status);
-      default:
-        return ApiException(
-          'Unable to complete request (HTTP ${status ?? 'error'}). Please try again.',
-          statusCode: status,
-        );
-    }
+    return ApiException(
+      'Unable to complete request (HTTP ${status ?? 'error'}). Please try again.',
+      statusCode: status,
+    );
   }
 }

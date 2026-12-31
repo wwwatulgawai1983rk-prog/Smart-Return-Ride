@@ -5,6 +5,7 @@ import '../../core/utils/formatters.dart';
 import '../../models/srr_models.dart';
 import '../../providers/app_providers.dart';
 import '../../widgets/place_picker_field.dart';
+import 'publish_travel_request_screen.dart';
 import 'seat_selector_screen.dart';
 
 class PassengerSearchScreen extends ConsumerStatefulWidget {
@@ -23,6 +24,7 @@ class _PassengerSearchScreenState extends ConsumerState<PassengerSearchScreen> {
   String? _vehicleCategory;
   double _maxBudget = 1500;
   bool _loading = false;
+  bool _searched = false;
   List<PassengerMatchItem> _results = [];
   String _pickupType = 'city';
   String _dropType = 'city';
@@ -68,7 +70,10 @@ class _PassengerSearchScreenState extends ConsumerState<PassengerSearchScreen> {
         '${_selectedDate.day.toString().padLeft(2, '0')}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.year}';
     final formattedTime = _formatTime(_selectedTime);
 
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _searched = true;
+    });
     try {
       final data = await ref.read(apiClientProvider).get('/trips/passenger/search', query: {
         'pickup_lat': _pickup!.lat,
@@ -91,37 +96,7 @@ class _PassengerSearchScreenState extends ConsumerState<PassengerSearchScreen> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          _results = [
-            PassengerMatchItem(
-              trip: {
-                'id': 'demo-p-1',
-                'origin_city': _pickup?.city ?? 'Starting Point',
-                'destination_city': _drop?.city ?? 'Destination',
-                'departure_time': '$formattedDate $formattedTime',
-              },
-              driver: {
-                'id': 'd-1',
-                'full_name': 'Rajesh Sharma',
-                'phone': '+919921541217',
-              },
-              vehicle: {
-                'registration_number': 'MH-12-RS-4829',
-                'make_model': '7-Seater SUV (Ertiga)',
-              },
-              matching: RouteMatchMetrics(
-                matchType: 'corridor',
-                matchScorePct: 95.0,
-                routeOverlapPct: 90.0,
-                additionalDistanceKm: 2.0,
-                pickupDeviationKm: 1.0,
-                dropDeviationKm: 1.0,
-                segmentDistanceKm: 285.4,
-                estimatedEtaMins: 310,
-              ),
-              availableSeatsCount: 4,
-              pricePerSeatInr: 550,
-            ),
-          ];
+          _results = [];
         });
       }
     } finally {
@@ -137,7 +112,21 @@ class _PassengerSearchScreenState extends ConsumerState<PassengerSearchScreen> {
     final formattedTime = _formatTime(_selectedTime);
 
     return Scaffold(
-      appBar: AppBar(title: Text(loc.tr('passenger_travel'))),
+      appBar: AppBar(
+        title: Text(loc.tr('passenger_travel')),
+        actions: [
+          IconButton(
+            tooltip: 'Publish Travel Request',
+            icon: const Icon(Icons.add_location_alt_outlined),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const PublishTravelRequestScreen()),
+              );
+            },
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -255,6 +244,49 @@ class _PassengerSearchScreenState extends ConsumerState<PassengerSearchScreen> {
           ),
           const SizedBox(height: 18),
           if (_loading) const Center(child: CircularProgressIndicator()),
+
+          if (_searched && !_loading && _results.isEmpty) ...[
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.grey.shade300),
+              ),
+              child: Column(
+                children: [
+                  const Icon(Icons.search_off_rounded, size: 48, color: Colors.grey),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'No matching rides found for this route in database.',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'You can publish your planned travel request and receive custom offers from verified drivers across India!',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12.5, color: Colors.grey),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF7C3AED),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    ),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const PublishTravelRequestScreen()),
+                      );
+                    },
+                    icon: const Icon(Icons.add_location_alt_outlined),
+                    label: const Text('Publish Travel Request Now', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
           ..._results.map((item) => _PassengerMatchCard(
                 item: item,
                 onSelect: () => Navigator.push(
