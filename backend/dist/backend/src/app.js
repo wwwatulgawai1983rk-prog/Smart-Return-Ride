@@ -76,6 +76,10 @@ function createApp() {
             timestamp: new Date().toISOString(),
         });
     });
+    app.use((req, res, next) => {
+        console.info(`[REQ] ${req.method} ${req.originalUrl} (url=${req.url})`);
+        next();
+    });
     // Support both /api/v1/* and /* path mounts for bulletproof routing
     app.use(['/api/v1/auth', '/auth'], auth_routes_1.authRouter);
     app.use(['/api/v1/admin/auth', '/admin/auth'], auth_routes_1.adminAuthRouter);
