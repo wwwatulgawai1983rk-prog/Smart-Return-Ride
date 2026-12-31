@@ -17,8 +17,11 @@ def flutterVersionName = localProperties.getProperty("flutter.versionName") ?: "
 
 // Google Maps API key resolved from local.properties or environment variable (never hardcoded)
 def mapsApiKey = localProperties.getProperty("MAPS_API_KEY")
-        ?: System.getenv("GOOGLE_MAPS_API_KEY")
-        ?: "YOUR_GOOGLE_MAPS_API_KEY"
+if (mapsApiKey == null || mapsApiKey.trim().isEmpty()) {
+    mapsApiKey = System.getenv("GOOGLE_MAPS_ANDROID_API_KEY")
+            ?: System.getenv("GOOGLE_MAPS_API_KEY")
+            ?: "MAPS_API_KEY_NOT_SET"
+}
 
 android {
     namespace = "com.smartreturnride.driver"
@@ -43,7 +46,7 @@ android {
         multiDexEnabled = true
 
         manifestPlaceholders += [
-            mapsApiKey: mapsApiKey
+            MAPS_API_KEY: mapsApiKey
         ]
     }
 
@@ -60,4 +63,9 @@ android {
 
 flutter {
     source = "../.."
+}
+
+// Activate Google Services automatically once google-services.json is placed in android/app/
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
 }

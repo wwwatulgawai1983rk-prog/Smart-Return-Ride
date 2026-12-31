@@ -5,7 +5,9 @@ import '../services/storage_service.dart';
 class ApiException implements Exception {
   final String code;
   final String message;
-  ApiException(this.message, {this.code = 'API_ERROR'});
+  final int? statusCode;
+
+  ApiException(this.message, {this.code = 'API_ERROR', this.statusCode});
 
   @override
   String toString() => message;
@@ -16,15 +18,20 @@ class DriverApiClient {
   late final Dio _dio;
 
   DriverApiClient(this._storage) {
+    final rawBase = AppConfig.apiBaseUrl;
+    final base = rawBase.endsWith('/') ? rawBase : '$rawBase/';
+    final baseUri = Uri.tryParse(base);
+    final isLocalTunnel = baseUri?.host.endsWith('.loca.lt') ?? false;
+
     _dio = Dio(
       BaseOptions(
-        baseUrl: AppConfig.apiBaseUrl,
+        baseUrl: base,
         connectTimeout: AppConfig.apiTimeout,
         receiveTimeout: AppConfig.apiTimeout,
+        sendTimeout: AppConfig.apiTimeout,
         headers: {
           'Content-Type': 'application/json',
-          'bypass-tunnel-reminder': 'true',
-          'Bypass-Tunnel-Reminder': 'true',
+          if (isLocalTunnel) 'bypass-tunnel-reminder': 'true',
         },
       ),
     );
@@ -41,100 +48,53 @@ class DriverApiClient {
     );
   }
 
+  String _normalizePath(String path) {
+    if (path.startsWith('http://') || path.startsWith('https://')) return path;
+    var clean = path.startsWith('/') ? path.substring(1) : path;
+    if (clean.startsWith('api/v1/')) {
+      clean = clean.substring(7);
+    }
+    return clean;
+  }
+
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) async {
     try {
-      final res = await _dio.get(path, queryParameters: query);
+      final res = await _dio.get(_normalizePath(path), queryParameters: query);
       return res.data['data'];
     } on DioException catch (e) {
-      if (e.response?.statusCode == 503 ||
-          e.type == DioExceptionType.connectionTimeout ||
-          e.type == DioExceptionType.connectionError ||
-          e.type == DioExceptionType.unknown) {
-        return _mockFallbackGet(path);
-      }
       throw _mapError(e);
     }
   }
 
   Future<dynamic> post(String path, {Map<String, dynamic>? body}) async {
     try {
-      final res = await _dio.post(path, data: body ?? {});
+      final res = await _dio.post(_normalizePath(path), data: body ?? {});
       return res.data['data'];
     } on DioException catch (e) {
-      if (e.response?.statusCode == 503 ||
-          e.type == DioExceptionType.connectionTimeout ||
-          e.type == DioExceptionType.connectionError ||
-          e.type == DioExceptionType.unknown) {
-        return _mockFallbackPost(path, body);
-      }
       throw _mapError(e);
     }
   }
 
   Future<dynamic> patch(String path, {Map<String, dynamic>? body}) async {
     try {
-      final res = await _dio.patch(path, data: body ?? {});
+      final res = await _dio.patch(_normalizePath(path), data: body ?? {});
       return res.data['data'];
     } on DioException catch (e) {
-      if (e.response?.statusCode == 503 ||
-          e.type == DioExceptionType.connectionTimeout ||
-          e.type == DioExceptionType.connectionError ||
-          e.type == DioExceptionType.unknown) {
-        return _mockFallbackPost(path, body);
-      }
       throw _mapError(e);
     }
   }
 
-  dynamic _mockFallbackGet(String path) {
-    if (path.contains('/vehicles/my')) {
-      return [
-        {
-          'id': 'demo-vehicle-001',
-          'vehicle_type': 'passenger',
-          'registration_number': 'MH-12-AB-1234',
-          'make_model': 'Toyota Innova 7-Seater',
-          'approval_status': 'verified',
-        },
-        {
-          'id': 'demo-vehicle-002',
-          'vehicle_type': 'goods',
-          'registration_number': 'MH-12-CD-5678',
-          'make_model': 'Tata Ace Gold',
-          'approval_status': 'verified',
-        }
-      ];
+  Future<dynamic> delete(String path) async {
+    try {
+      final res = await _dio.delete(_normalizePath(path));
+      return res.data['data'];
+    } on DioException catch (e) {
+      throw _mapError(e);
     }
-    if (path.contains('/auth/me')) {
-      return {
-        'user': {
-          'id': 'demo-driver-001',
-          'role': 'driver',
-          'full_name': 'Atul Gawai',
-          'phone': '+919921541217',
-          'email': 'driver@smartreturnride.in',
-        },
-        'driver_profile': {
-          'kyc_status': 'verified',
-          'is_online': true,
-        }
-      };
-    }
-    return {};
-  }
-
-  dynamic _mockFallbackPost(String path, Map<String, dynamic>? body) {
-    if (path.contains('/maps/route-preview')) {
-      return {
-        'distance_km': 285.4,
-        'duration_mins': 310,
-        'polyline': 'mock_encoded_polyline_string',
-      };
-    }
-    return {'success': true, 'message': 'Operation successful (offline mode)'};
   }
 
   ApiException _mapError(DioException e) {
+    final status = e.response?.statusCode;
     final data = e.response?.data;
     if (data is Map<String, dynamic>) {
       final err = data['error'] as Map<String, dynamic>?;
@@ -142,9 +102,52 @@ class DriverApiClient {
         return ApiException(
           err['message']?.toString() ?? 'Request failed',
           code: err['code']?.toString() ?? 'API_ERROR',
+          statusCode: status,
         );
       }
     }
-    return ApiException(e.message ?? 'Network error');
+
+    if (e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.sendTimeout ||
+        status == 408) {
+      return ApiException(
+        'Request timed out. Please check your internet connection and try again.',
+        code: 'REQUEST_TIMEOUT',
+        statusCode: status,
+      );
+    }
+    if (e.type == DioExceptionType.connectionError) {
+      return ApiException(
+        'Unable to reach the server. Please check your internet connection.',
+        code: 'NETWORK_ERROR',
+        statusCode: status,
+      );
+    }
+    switch (status) {
+      case 400:
+        return ApiException('Invalid request. Please check your details and try again.',
+            code: 'BAD_REQUEST', statusCode: status);
+      case 401:
+      case 403:
+        return ApiException('Authentication required or access denied.',
+            code: 'AUTH_ERROR', statusCode: status);
+      case 404:
+        return ApiException('API endpoint not found on server.',
+            code: 'NOT_FOUND', statusCode: status);
+      case 429:
+        return ApiException('Too many requests. Please wait a moment and try again.',
+            code: 'RATE_LIMITED', statusCode: status);
+      case 502:
+      case 503:
+      case 504:
+        return ApiException('Server is temporarily unavailable. Please try again shortly.',
+            code: 'SERVICE_UNAVAILABLE', statusCode: status);
+      default:
+        return ApiException(
+          'Unable to complete request (HTTP ${status ?? 'error'}). Please try again.',
+          statusCode: status,
+        );
+    }
   }
 }

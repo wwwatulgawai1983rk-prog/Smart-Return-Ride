@@ -1,7 +1,7 @@
 name: smart_return_ride_driver
 description: Smart Return Ride Driver Android Application — Passenger Rides & Goods Empty Return Carrier Platform.
 publish_to: 'none'
-version: 1.0.2+3
+version: 1.0.3+4
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

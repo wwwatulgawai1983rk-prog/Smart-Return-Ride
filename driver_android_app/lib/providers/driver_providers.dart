@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -136,7 +137,14 @@ class DriverAuthNotifier extends StateNotifier<DriverAuthState> {
   }
 
   Future<void> loginAsDemoDriver({required String phone, required String fullName}) async {
-    state = DriverAuthState(loading: false, initialized: true);
+    if (!kDebugMode) {
+      state = DriverAuthState(
+        loading: false,
+        initialized: true,
+        error: 'Demo driver login is disabled in release builds.',
+      );
+      return;
+    }
     state = DriverAuthState(
       user: {
         'id': 'demo-driver-001',
@@ -146,12 +154,12 @@ class DriverAuthNotifier extends StateNotifier<DriverAuthState> {
         'email': 'driver@smartreturnride.in',
         'driver_profile': {
           'kyc_status': 'verified',
-          'is_online': true,
+          'is_available': true,
         }
       },
       driverProfile: {
         'kyc_status': 'verified',
-        'is_online': true,
+        'is_available': true,
       },
       initialized: true,
     );

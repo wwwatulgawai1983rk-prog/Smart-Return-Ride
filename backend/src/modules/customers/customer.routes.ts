@@ -91,11 +91,16 @@ const travelRequestSchema = z.object({
   travel_date: z.string().min(8),
   travel_time: z.string().min(4),
   passengers: z.preprocess(v => Number(v) || 1, z.number().int().positive().default(1)),
+  bags: z.preprocess(v => Number(v) || 0, z.number().int().min(0).default(0)),
+  luggage_bags: z.preprocess(v => Number(v) || 0, z.number().int().min(0).optional()),
   vehicle_category: z.string().optional().nullable(),
   requirement_type: z.enum(['passenger', 'goods']).default('passenger'),
   max_budget_inr: z.preprocess(v => (v ? Number(v) : null), z.number().positive().optional().nullable()),
+  pickup_landmark: z.string().max(300).optional().nullable(),
+  drop_landmark: z.string().max(300).optional().nullable(),
+  intermediate_stops: z.string().max(500).optional().nullable(),
   notes: z.string().max(500).optional().nullable(),
-});
+}).passthrough();
 
 async function handleCreateTravelRequest(req: any, res: any, next: any) {
   try {
@@ -119,27 +124,27 @@ async function handleListTravelRequests(req: any, res: any, next: any) {
   }
 }
 
-// Support multiple alias endpoints for maximum client compatibility
-customerRouter.post(['/travel-requests', '/travel-request', '/'], handleCreateTravelRequest);
-customerRouter.get(['/travel-requests', '/travel-request', '/'], handleListTravelRequests);
+// Support all route aliases for bulletproof route matching
+customerRouter.post(['/travel-requests', '/travel-request', '/customers/travel-requests', '/customer-travel-requests', '/'], handleCreateTravelRequest);
+customerRouter.get(['/travel-requests', '/travel-request', '/customers/travel-requests', '/customer-travel-requests', '/'], handleListTravelRequests);
 
-customerRouter.get('/travel-requests/:requestId/offers', async (req, res, next) => {
+customerRouter.get(['/travel-requests/:requestId/offers', '/customers/travel-requests/:requestId/offers'], async (req, res, next) => {
   try {
-    const offers = await repo.listDriverOffersForRequest(req.params.requestId);
+    const offers = await repo.listDriverOffersForRequest(String(req.params.requestId));
     sendSuccess(res, offers);
   } catch (err) {
     next(err);
   }
 });
 
-customerRouter.post('/travel-requests/:requestId/offers/:offerId/respond', async (req, res, next) => {
+customerRouter.post(['/travel-requests/:requestId/offers/:offerId/respond', '/customers/travel-requests/:requestId/offers/:offerId/respond'], async (req, res, next) => {
   try {
     const action = req.body?.action;
     if (action !== 'accept' && action !== 'reject') {
       throw new AppError(400, 'INVALID_ACTION', "action must be 'accept' or 'reject'");
     }
     const updated = await repo.updateDriverOfferStatus(
-      req.params.offerId,
+      String(req.params.offerId),
       action === 'accept' ? 'accepted' : 'rejected'
     );
     sendSuccess(res, { offer: updated }, `Offer ${action}ed successfully`);

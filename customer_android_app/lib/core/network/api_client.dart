@@ -18,9 +18,12 @@ class ApiClient {
   late final Dio _dio;
 
   ApiClient(this._storage) {
+    final rawBase = AppConfig.apiBaseUrl;
+    final base = rawBase.endsWith('/') ? rawBase : '$rawBase/';
+
     _dio = Dio(
       BaseOptions(
-        baseUrl: AppConfig.apiBaseUrl,
+        baseUrl: base,
         connectTimeout: const Duration(seconds: 45),
         receiveTimeout: const Duration(seconds: 45),
         headers: {
@@ -38,11 +41,17 @@ class ApiClient {
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
           }
+          print('[ApiClient][REQUEST] method=${options.method} uri=${options.uri} data=${options.data}');
           handler.next(options);
         },
+        onResponse: (response, handler) {
+          print('[ApiClient][RESPONSE] uri=${response.requestOptions.uri} status=${response.statusCode} data=${response.data}');
+          handler.next(response);
+        },
         onError: (err, handler) async {
+          print('[ApiClient][ERROR] uri=${err.requestOptions.uri} status=${err.response?.statusCode} error=${err.response?.data} message=${err.message}');
           if (err.response?.statusCode == 401 &&
-              !err.requestOptions.path.contains('/auth/refresh')) {
+              !err.requestOptions.path.contains('auth/refresh')) {
             final refreshed = await _tryRefresh();
             if (refreshed) {
               final token = await _storage.getAccessToken();
@@ -59,14 +68,20 @@ class ApiClient {
 
   String _normalizePath(String path) {
     if (path.startsWith('http://') || path.startsWith('https://')) return path;
-    return path.startsWith('/') ? path.substring(1) : path;
+    var clean = path.startsWith('/') ? path.substring(1) : path;
+    if (clean.startsWith('api/v1/')) {
+      clean = clean.substring(7);
+    }
+    return clean;
   }
 
   Future<bool> _tryRefresh() async {
     final refreshToken = await _storage.getRefreshToken();
     if (refreshToken == null || refreshToken.isEmpty) return false;
     try {
-      final res = await Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl)).post(
+      final res = await Dio(BaseOptions(
+        baseUrl: _dio.options.baseUrl,
+      )).post(
         'auth/refresh',
         data: {'refresh_token': refreshToken},
       );
@@ -93,9 +108,14 @@ class ApiClient {
 
   Future<dynamic> post(String path, {Map<String, dynamic>? body}) async {
     try {
-      final res = await _dio.post(_normalizePath(path), data: body ?? {});
+      final normalized = _normalizePath(path);
+      final fullUri = _dio.options.baseUrl + normalized;
+      print('[ApiClient] POST request -> Full URI: $fullUri | body: $body');
+      final res = await _dio.post(normalized, data: body ?? {});
+      print('[ApiClient] POST response -> Status: ${res.statusCode} | data: ${res.data}');
       return res.data['data'];
     } on DioException catch (e) {
+      print('[ApiClient] POST error -> Status: ${e.response?.statusCode} | data: ${e.response?.data} | message: ${e.message}');
       throw _mapError(e);
     }
   }

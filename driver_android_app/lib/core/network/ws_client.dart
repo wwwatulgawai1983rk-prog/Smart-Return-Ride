@@ -13,11 +13,15 @@ class DriverWsClient {
     disconnect();
     final uri = Uri.parse('${AppConfig.wsBaseUrl}?token=$accessToken');
     _channel = WebSocketChannel.connect(uri);
-    _channel!.stream.listen((raw) {
-      try {
-        _events.add(jsonDecode(raw.toString()) as Map<String, dynamic>);
-      } catch (_) {}
-    });
+    _channel!.stream.listen(
+      (raw) {
+        try {
+          _events.add(jsonDecode(raw.toString()) as Map<String, dynamic>);
+        } catch (_) {}
+      },
+      onError: (_) {},
+      onDone: () {},
+    );
   }
 
   void sendLocationUpdate({

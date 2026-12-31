@@ -1,14 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'core/config/app_config.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/driver_providers.dart';
 import 'screens/auth/driver_auth_screen.dart';
 import 'screens/home/driver_home_screen.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp();
+    }
+  } catch (e) {
+    debugPrint('Firebase.initializeApp() warning: $e');
+  }
   runApp(const ProviderScope(child: SmartReturnRideDriverApp()));
 }
 
